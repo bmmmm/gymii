@@ -14,7 +14,7 @@
     "smoke:ui": "playwright test --ui"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.6.4",
+    "@biomejs/biome": "^2.6.9",
     "@playwright/test": "^1.65.1"
   }
 }
