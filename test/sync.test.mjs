@@ -813,7 +813,7 @@ srv.revision = keepBlob.revision;
 
 // --- 16. updateSyncServer: the address moves, the token and key don't ---
 // The domain-migration path — a self-hosted server can change its address
-// (gymii-sync moved from *.example.de to *.h.example.de) and a device must be able
+// (e.g. gymii-sync moving to a new subdomain) and a device must be able
 // to follow it without minting a fresh token or losing its E2E key.
 devices.R = new Map();
 useDevice('R');
