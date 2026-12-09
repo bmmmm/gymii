@@ -65,15 +65,22 @@ const numberStepper = (label, id, value, { step = 1, min = 1 } = {}) => `
 // How far the plan's items reach, in grid units — the floor cannot shrink
 // below it, or a machine past the new edge is drawn off the floor where no
 // tap reaches it. Lines may run backwards (negative w/h), hence the max of
-// both ends.
+// both ends. A door, entrance or window is CENTRED on its wall, so half of
+// it lies past the edge by design: it reaches as far as its centre — read
+// by its box, one on the bottom wall of a 40-deep floor "reached to 41" and
+// a tap on "−" made the floor LARGER. An item without a position (a
+// hand-written template) reaches nowhere, instead of turning the size NaN.
 function itemsExtent(layout) {
   let w = 0;
   let h = 0;
+  const reach = (...ends) => Math.max(0, ...ends.filter(Number.isFinite));
   [...(layout.machines ?? []), ...(layout.shapes ?? [])].forEach((it) => {
-    w = Math.max(w, it.x, it.x + (it.w || 0));
-    h = Math.max(h, it.y, it.y + (it.h || 0));
+    const half = WALL_SNAPPED.has(it.fixture) ? 0.5 : 1;
+    w = Math.max(w, reach(it.x, it.x + (it.w || 0) * half));
+    h = Math.max(h, reach(it.y, it.y + (it.h || 0) * half));
   });
-  return { w: Math.ceil(w), h: Math.ceil(h) };
+  // 59.4 + 0.6 is not always exactly 60
+  return { w: Math.ceil(w - 1e-6), h: Math.ceil(h - 1e-6) };
 }
 
 // How a machine's text field is written, for the card and the list alike:
@@ -707,7 +714,9 @@ export function renderGym(root) {
     }
     const it = drag.item;
     if (it && drag.mode === 'resize' && it.kind === 'line' && Math.abs(it.w) < 1 && Math.abs(it.h) < 1) {
-      it.w = 3; // never leave an invisible zero-length wall behind
+      // never leave an invisible zero-length wall behind — and grow it
+      // back INTO the floor, not past its right edge
+      it.w = it.x + 3 <= layout.grid.w ? 3 : -3;
     }
     if (drag.moved) {
       save();
@@ -995,7 +1004,7 @@ export function renderGym(root) {
       ${list.map((t) => {
         const where = [t.city, t.country].filter(Boolean).join(', ');
         return `<button class="btn tpl-load" data-file="${esc(t.file)}"
-          data-label="${esc(t.name)}${where ? ` — ${where}` : ''}">
+          data-label="${esc(t.name)}${where ? ` — ${esc(where)}` : ''}">
           ${esc(t.name)}${where ? `<span class="sub">${esc(where)}</span>` : ''}</button>`;
       }).join('') || '<p class="muted">Library is empty.</p>'}
       <button class="btn" id="tpl-file-btn">From file…</button>
@@ -1274,7 +1283,10 @@ export function renderGym(root) {
     const onFloor = (inputId, key) => {
       props.querySelector(inputId).addEventListener('change', (e) => {
         const want = clamp(Math.round(parseFloat(e.target.value) || 20), 20, 200);
-        const min = clamp(itemsExtent(layout)[key], 20, 200);
+        // never past the size it has: an item already off the floor refuses
+        // the shrink, it must not turn a "−" into a larger floor
+        const min = Math.min(clamp(itemsExtent(layout)[key], 20, 200),
+          Math.max(layout.grid[key], 20));
         const v = Math.max(want, min);
         floorMsg.hidden = v === want;
         floorMsg.textContent = v === want ? ''

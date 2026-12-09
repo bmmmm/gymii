@@ -867,7 +867,11 @@ BESIDE the stepper, never a `<label>` around it, which handed a tap on
 the text to the "−" button; each ± carries an aria-label ("Decrease
 floor width"). The floor shrinks only down to what is on it
 (`itemsExtent`, min 20) — an item past the new edge was drawn off the
-floor where no tap reaches it — and `#floor-msg` says why in place.
+floor where no tap reaches it — and `#floor-msg` says why in place. A
+wall piece (door, entrance, window) reaches only to its CENTRE: it sits
+centred on its wall, so its box pokes past the edge by design, and read
+by that box a "−" once made the floor larger. The size never grows on a
+shrink, and an item without a position reaches nowhere (no NaN floor).
 `redraw()` runs per pointermove, so it reads no storage: the map mode is
 closure state the Colors/Usage chips keep current, the Usage counts are
 computed once per editor render (`usageCache`). The
@@ -1211,8 +1215,9 @@ happy path is one tap per set: the log button always names what it logs
 slot's target is met the Next button takes over as the primary action
 (log button demoted). `targetTally()` reports plan-wide progress on the
 overview line and in the finish message, which leads with the duration
-(`ui.js`'s `minsBetween()` — the overview line and History's `minsOf`
-share it). The Train tab's ROOT is a
+(`ui.js`'s `minsBetween()` — the overview line and History's `minsPart`
+share it; History prints a duration only for a workout that HAS a
+`finishedAt`, a back-logged one shows none). The Train tab's ROOT is a
 neutral bento hub (`renderHub`): a hero tile into the merged start flow
 (machine or plan — the start screen carries both) plus tiles to Plans,
 Gym (`#gym`) and History; module state `screen`
