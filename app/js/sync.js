@@ -859,6 +859,7 @@ export function disableSync(gid) {
   if (key) keyCache.delete(`${key.salt}:${key.pass}`);
   saveSyncConfig(gid, null);
   saveSyncKey(gid, null);
+  clearDebounce(gid);
 }
 
 // The server moved — a self-hosted address is not forever. Only `server`
@@ -894,7 +895,14 @@ const AMBIENT = {
 
 let applying = false;
 let ambientWired = false;
-let debounceTimer = null;
+// One debounce PER GYM: a single timer let an edit in gym B cancel gym A's
+// pending push — A stayed dirty until it was the active gym again, since
+// every other trigger syncs the active gym only.
+const debounceTimers = new Map(); // gid -> timeout
+const clearDebounce = (gid) => {
+  clearTimeout(debounceTimers.get(gid));
+  debounceTimers.delete(gid);
+};
 let lastPullAt = 0;
 const inFlight = new Map(); // gid -> { again }
 
@@ -1018,8 +1026,11 @@ export function ambientEdited() {
   const { activeId } = getGyms();
   if (!getSyncConfig(activeId)) return null;
   if (AMBIENT.editDebounceMs <= 0) return ambientSync(activeId);
-  clearTimeout(debounceTimer);
-  debounceTimer = setTimeout(() => ambientSync(activeId), AMBIENT.editDebounceMs);
+  clearDebounce(activeId);
+  debounceTimers.set(activeId, setTimeout(() => {
+    debounceTimers.delete(activeId);
+    ambientSync(activeId);
+  }, AMBIENT.editDebounceMs));
   return null;
 }
 
@@ -1034,8 +1045,9 @@ export function ambientVisible() {
 export const ambientWorkoutStart = () => ambientVisible();
 
 export function ambientFinished() {
-  clearTimeout(debounceTimer); // the finish push covers any pending edits
-  return ambientSync(getGyms().activeId);
+  const { activeId } = getGyms();
+  clearDebounce(activeId); // the finish push covers this gym's pending edits
+  return ambientSync(activeId);
 }
 
 export async function ambientOnline() {
