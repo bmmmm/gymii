@@ -16,7 +16,7 @@
 // the gym's registry entry travels next to it as `gymEntry`.
 
 import {
-  getGyms, setActiveGym, createGym, deleteGym, restoreGymEntry, clearGymData,
+  isSafeId, getGyms, setActiveGym, createGym, deleteGym, restoreGymEntry, clearGymData,
   getLayout, restoreLayout,
   getWorkouts, saveWorkouts,
   getPlans, savePlans,
@@ -284,8 +284,13 @@ async function push(cfg, gid, rev, envelope) {
 // The store's readers and bulk writers address the ACTIVE gym; sync works on
 // a named one. Every block below is synchronous, so the swap is never
 // observable from outside (no await between switch and restore).
+// A gym deleted while its sync was awaiting the server is refused here:
+// setActiveGym ignores an unknown id, so `fn` used to run against whatever
+// gym WAS active — the dead gym's blob was merged into it, and the union of
+// both pushed back to every device paired with the dead one.
 function withGym(gid, fn) {
-  const { activeId } = getGyms();
+  const { activeId, list } = getGyms();
+  if (!list.some((g) => g.id === gid)) throw new SyncFail('error', 'unknown-gym');
   if (activeId === gid) return fn();
   setActiveGym(gid);
   try {
@@ -368,9 +373,26 @@ function cleanRemote(remote, localLayout) {
   if (!remote || typeof remote !== 'object') return remote;
   const out = { ...remote };
   if (remote.userSettings) out.userSettings = cleanSettings(remote.userSettings);
-  if (Array.isArray(remote.workouts)) out.workouts = remote.workouts.map(cleanWorkout).filter(Boolean);
-  if (Array.isArray(remote.plans)) out.plans = remote.plans.map(cleanPlan).filter(Boolean);
+  // a collection that is no list is no collection: `workouts: {}` threw in
+  // the merge and ended EVERY sync of the gym in an error, on every device
+  out.workouts = Array.isArray(remote.workouts) ? remote.workouts.map(cleanWorkout).filter(Boolean) : [];
+  out.plans = Array.isArray(remote.plans) ? remote.plans.map(cleanPlan).filter(Boolean) : [];
   if (remote.gym) out.gym = cleanLayout(remote.gym, localLayout);
+  // tombstones as a backup's are taken (store.js mergeTombstones): a safe
+  // id and a finite moment, or no tombstone — one without `at` deleted an
+  // unstamped local record, a null entry threw
+  const tomb = remote.tombstones && typeof remote.tombstones === 'object' ? remote.tombstones : {};
+  out.tombstones = Object.fromEntries(Object.keys(EMPTY_TOMBSTONES).map((kind) => [kind,
+    (Array.isArray(tomb[kind]) ? tomb[kind] : [])
+      .filter((t) => t && isSafeId(t.id) && Number.isFinite(t.at))
+      .map((t) => ({ id: t.id, at: t.at }))]));
+  if (remote.gymEntry !== undefined) {
+    const e = remote.gymEntry;
+    if (e && typeof e === 'object' && typeof e.name === 'string'
+      && (e.updatedAt == null || Number.isFinite(e.updatedAt))) {
+      out.gymEntry = e;
+    } else delete out.gymEntry;
+  }
   return out;
 }
 
@@ -963,6 +985,8 @@ async function ambientSync(gid) {
 // both mean "gone". HTTP failures retry a few times (a revoked token never
 // succeeds — the cap is what stops it); a dead network keeps the entry
 // without counting, the queue itself is capped in the store.
+const sameDelete = (a, b) => a.server === b.server && a.token === b.token
+  && a.remoteId === b.remoteId;
 async function flushPendingDeletes() {
   const queue = getPendingDeletes();
   if (!queue.length) return;
@@ -979,7 +1003,11 @@ async function flushPendingDeletes() {
       keep.push(entry);
     }
   }
-  savePendingDeletes(keep);
+  // the queue may have grown while the requests were out (another gym
+  // deleted meanwhile): writing back the snapshot alone dropped that entry,
+  // and its blob stayed on the server for good
+  const added = getPendingDeletes().filter((e) => !queue.some((q) => sameDelete(q, e)));
+  savePendingDeletes([...keep, ...added]);
 }
 
 // The triggers are exported so train.js and the tests call policies, not

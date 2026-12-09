@@ -75,7 +75,12 @@ export function mergeLayout(local, remote, localTomb = {}, remoteTomb = {}) {
     localTomb.machines ?? [], remoteTomb.machines ?? []);
   const shapes = mergeById(local.shapes ?? [], remote.shapes ?? [],
     localTomb.shapes ?? [], remoteTomb.shapes ?? []);
-  const base = stamp(remote) > stamp(local) ? remote : local;
+  // A side without a grid has no layout at all (a freshly paired or adopted
+  // gym), so the other side's frame is the only one there is — stamps or
+  // not. On a tie of two UNSTAMPED layouts (made before the sync groundwork)
+  // the empty local side used to win: the device never got a floor plan and
+  // pushed `gym: null` over the server's copy on every sync.
+  const base = stamp(remote) > stamp(local) || (!local.grid && remote.grid) ? remote : local;
   const merged = {};
   LAYOUT_STRUCTURAL.forEach((f) => { if (f in base) merged[f] = base[f]; });
   merged.machines = machines.items;
