@@ -93,6 +93,22 @@ const MACHINE_TEXT = {
   docUrl: (m, v) => { m.docUrl = webUrl(v); return m.docUrl; },
 };
 
+// The same for the gym's own text fields on the overview card. They stage
+// under GYM, a stand-in for the machine: the layout object itself is
+// replaced by an undo, so its writers take the live one at commit time.
+const GYM = { id: 'gym' };
+const metaText = (key) => (layout, v) => {
+  layout.meta = { ...(layout.meta || {}), [key]: v };
+  return v;
+};
+const GYM_TEXT = {
+  address: metaText('address'),
+  postcode: metaText('postcode'),
+  city: metaText('city'),
+  country: metaText('country'),
+  name: (layout, v) => { layout.name = v || 'My gym'; return layout.name; },
+};
+
 // Swatch row for picking an item accent color (empty = default look).
 const colorRow = (current) => `<div class="swatch-row">
     <button type="button" class="swatch none${!current ? ' sel' : ''}" data-color="" aria-label="default color"></button>
@@ -378,9 +394,10 @@ export function renderGym(root) {
   // whatever another writer stored for that key since (a sync rename)
   const stageText = (m, field, text) => staged.set(`${m.id}:${field}`, { m, field, text, saved: false });
   const stagedText = (m, field, value) => staged.get(`${m.id}:${field}`)?.text ?? value;
+  const writeText = (m, field, v) => (m === GYM ? GYM_TEXT[field](layout, v) : MACHINE_TEXT[field](m, v));
   const commitText = (m, field, text) => {
     staged.delete(`${m.id}:${field}`);
-    return MACHINE_TEXT[field](m, text.trim());
+    return writeText(m, field, text.trim());
   };
 
   // --- undo/redo: one entry per completed edit (see layoutDiff) ---
@@ -433,7 +450,7 @@ export function renderGym(root) {
   const save = () => {
     staged.forEach((e) => {
       if (e.saved) return;
-      MACHINE_TEXT[e.field](e.m, e.text.trim());
+      writeText(e.m, e.field, e.text.trim());
       e.saved = true;
     });
     const changes = layoutDiff(lastSaved, layout);
@@ -1435,14 +1452,14 @@ export function renderGym(root) {
         <section class="card">
           <h2>Location</h2>
           <label class="field"><span>Address</span><input id="gym-address" type="text"
-            value="${esc(layout.meta?.address || '')}"></label>
+            value="${esc(stagedText(GYM, 'address', layout.meta?.address || ''))}"></label>
           <label class="field"><span>Postcode</span><input id="gym-postcode" type="text"
             inputmode="numeric" autocomplete="postal-code"
-            value="${esc(layout.meta?.postcode || '')}"></label>
+            value="${esc(stagedText(GYM, 'postcode', layout.meta?.postcode || ''))}"></label>
           <label class="field"><span>City</span><input id="gym-city" type="text"
-            value="${esc(layout.meta?.city || '')}"></label>
+            value="${esc(stagedText(GYM, 'city', layout.meta?.city || ''))}"></label>
           <label class="field"><span>Country</span><input id="gym-country" type="text"
-            value="${esc(layout.meta?.country || '')}"></label>
+            value="${esc(stagedText(GYM, 'country', layout.meta?.country || ''))}"></label>
           <a id="gym-osm" class="linkish" target="_blank" rel="noopener"
             href="${esc(osmUrl(layout.meta))}" ${osmQuery(layout.meta) ? '' : 'hidden'}>Find
             this address on OpenStreetMap ↗</a>
@@ -1453,18 +1470,23 @@ export function renderGym(root) {
           <!-- "Layout name", not "Gym name": Settings owns the gym's own name
                (the one you switch between) — this one travels with the
                exported template. Two different names, so they say so. -->
-          <label class="field"><span>Layout name</span><input id="gym-name" type="text" value="${esc(layout.name)}"></label>
+          <label class="field"><span>Layout name</span><input id="gym-name" type="text" value="${esc(stagedText(GYM, 'name', layout.name))}"></label>
           <button id="load-template" class="btn">Load template…</button>
           <button id="save-template" class="btn">Save as template</button>
           <div id="template-browser"></div>
         </section>`;
 
       // The card is not re-rendered on a meta edit (that would fight the
-      // keyboard), so the link has to be refreshed by hand.
+      // keyboard), so the link has to be refreshed by hand. Typing is
+      // staged like a machine's text fields (see `staged`): a brand chip
+      // tapped mid-word re-renders this card, and iOS has not blurred the
+      // field by then — the old value came back and the typed one was gone.
       const osmLink = props.querySelector('#gym-osm');
       const bindMeta = (sel, key) => {
-        props.querySelector(sel).addEventListener('change', (e) => {
-          layout.meta = { ...(layout.meta || {}), [key]: e.target.value.trim() };
+        const el = props.querySelector(sel);
+        el.addEventListener('input', () => stageText(GYM, key, el.value));
+        el.addEventListener('change', () => {
+          el.value = commitText(GYM, key, el.value);
           save();
           osmLink.href = osmUrl(layout.meta);
           osmLink.hidden = !osmQuery(layout.meta);
@@ -1515,8 +1537,10 @@ export function renderGym(root) {
         openTemplateBrowser(props.querySelector('#template-browser'));
       });
       if (tplOpen) openTemplateBrowser(props.querySelector('#template-browser'));
-      props.querySelector('#gym-name').addEventListener('change', (e) => {
-        layout.name = e.target.value.trim() || 'My gym';
+      const nameEl = props.querySelector('#gym-name');
+      nameEl.addEventListener('input', () => stageText(GYM, 'name', nameEl.value));
+      nameEl.addEventListener('change', () => {
+        nameEl.value = commitText(GYM, 'name', nameEl.value);
         save();
       });
       props.querySelector('#machines-add').addEventListener('click', () => {

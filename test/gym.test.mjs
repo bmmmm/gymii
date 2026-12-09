@@ -907,6 +907,35 @@ const chipTap = (value) => ({ target: { closest: () => ({ dataset: { value } }) 
     'later chip taps do not write the already-saved text over a rename that synced in');
 }
 
+// --- the gym's own text fields stage too: location and layout name ---
+// They committed on `change` alone, so a brand chip tapped mid-word (iOS: no
+// blur) re-rendered the card with the old values and the typed text was gone.
+{
+  const { root, props } = gymWithProps([], { city: 'Bonn' });
+  const type = (sel, v) => {
+    props.querySelector(sel).value = v;
+    last(props.querySelector(sel), 'input')();
+  };
+  type('#gym-city', ' Köln ');
+  type('#gym-address', 'Domplatz 1');
+  type('#gym-name', '  ');
+  last(props.querySelector('#gym-brands'), 'click')(chipTap('Technogym')); // no blur, so no `change` yet
+  let g = store.getLayout();
+  assert.deepEqual([g.meta.city, g.meta.address, g.name], ['Köln', 'Domplatz 1', 'My gym'],
+    'the chip\'s save writes the waiting fields as their own `change` would');
+  assert.ok(/id="gym-city" type="text"\s+value=" Köln "/.test(props.innerHTML)
+    && props.innerHTML.includes('value="Domplatz 1"'), 'and the re-rendered card still shows what was typed');
+  assert.ok(props.innerHTML.includes('K%C3%B6ln') || props.innerHTML.includes('Köln'), 'the map link follows');
+  // the blur comes later and writes the same text again: no second undo step
+  ['#gym-city', '#gym-address', '#gym-name'].forEach((sel) => last(props.querySelector(sel), 'change')());
+  assert.equal(props.querySelector('#gym-name').value, 'My gym', 'the blur shows the fallback name');
+  root.querySelector('#undo').listeners.click[0]();
+  g = store.getLayout();
+  assert.deepEqual([g.meta.city, g.meta.address ?? '', g.name], ['Bonn', '', 'Card test'], 'one undo takes it all back');
+  assert.equal(root.querySelector('#undo').disabled, true);
+  assert.ok(/id="gym-city" type="text"\s+value="Bonn"/.test(props.innerHTML), 'and the fields show the stored values again');
+}
+
 // --- a save that takes in another writer's change re-renders the open card ---
 // A text field's `change` saves without re-rendering, so the grip a sync
 // brought onto the open machine stayed off its card until the next chip tap.
