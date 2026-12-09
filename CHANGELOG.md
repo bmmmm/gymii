@@ -51,6 +51,31 @@ paints Settings over the other tab; a file import refreshes the fields
 (the steppers stepped from the old values); a code too long for a QR
 says so.
 
+Follow-up, same build — what the hunt had verified but left open, pinned
+in `test/regressions.test.mjs` unless noted.
+**Sync:** two devices that each added a machine offline both got the
+same number, for good — and a number finds only the first machine. The
+merge now keeps the number on one (the smaller id) and moves the other
+past the highest number in use; nothing is fused, workouts and plans
+follow by id, and every device arrives at the same numbers. An edit in
+one gym no longer cancels another gym's pending push (one debounce per
+gym; pinned in sync.test.mjs).
+**Data:** the migration of a pre-profile install survives a refused
+write: the next start carries on under the same gym instead of leaving
+the layout or the history under a gym nothing lists.
+**Train:** "no grip" picked next to grip slots no longer counts their
+sets ("✓ done" above "No sets logged yet", every set twice in the
+tally), and such a slot without a set of its own is no "Next" stop
+(pinned in train.test.mjs).
+**Gym:** address, postcode, city, country and the layout name keep what
+was typed when a brand chip is tapped mid-word (pinned in gym.test.mjs).
+**Plans:** a weekday added mid-week does not report that week's earlier
+day as missed (`daysAt`); a pasted cardio target without a distance is
+half a mile in imperial, not 1000.
+**Cosmetics:** a machine or a workout entry without a label is named
+"Machine 9" instead of "undefined"; a start time no date can hold is
+refused on import instead of printing "Invalid Date".
+
 ## 2026-11-09
 
 Shipped 2026-11-09 (`2026-11-09h`): security audit follow-ups. The
