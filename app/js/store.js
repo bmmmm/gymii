@@ -126,7 +126,10 @@ function migrateProfileEra() {
       localStorage.removeItem(scopedKey(id, 'gym'));
     });
   } catch { /* unreadable registry: it lands below and read() self-heals */ }
-  localStorage.setItem(KEYS.gyms, raw);
+  // Only ever INTO an empty slot. A tab still running a profile-era build
+  // finds no gymii.profiles and mints a fresh one-gym registry there — taken
+  // over, that replaced the live registry and orphaned every real gym.
+  if (localStorage.getItem(KEYS.gyms) == null) localStorage.setItem(KEYS.gyms, raw);
   localStorage.removeItem('gymii.profiles');
 }
 
@@ -230,18 +233,25 @@ export function deleteGym(id) {
     if (gyms.activeId === id) gyms.activeId = gyms.list[0].id;
     write(KEYS.gyms, gyms);
   }
-  // The server blob must go too (M2) — queue it BEFORE the sweep below
-  // wipes the sync config this entry is built from. Deletion does not
-  // propagate to other devices (documented: a paired device that still
-  // wants the gym re-pushes it); this is server hygiene, not consensus.
+  // The server blob must go too (M2) — READ the sync config before the
+  // sweep wipes it, queue the delete after. Deletion does not propagate to
+  // other devices (documented: a paired device that still wants the gym
+  // re-pushes it); this is server hygiene, not consensus.
+  // The sweep comes first because removeItem cannot fail and the queue
+  // write can: a refused write (a full origin is exactly when a gym gets
+  // deleted) used to leave the gym's workouts and its sync passphrase behind
+  // under keys nothing lists any more — not even clearAll.
   const syncCfg = getSyncConfig(id);
-  if (syncCfg?.server) {
-    savePendingDeletes([...getPendingDeletes(), {
-      server: syncCfg.server, token: syncCfg.token, remoteId: syncCfg.remoteId ?? id, tries: 0,
-    }]);
-  }
   GYM_PARTS.forEach((part) => localStorage.removeItem(scopedKey(id, part)));
-  touched();
+  try {
+    if (syncCfg?.server) {
+      savePendingDeletes([...getPendingDeletes(), {
+        server: syncCfg.server, token: syncCfg.token, remoteId: syncCfg.remoteId ?? id, tries: 0,
+      }]);
+    }
+  } finally {
+    touched();
+  }
   return true;
 }
 
@@ -1349,9 +1359,14 @@ export function numFields(o, keys) {
 // bad `grips`, since a view reads its keys and values straight into markup
 const isNumberMap = (o) => o === undefined || (!!o && typeof o === 'object' && !Array.isArray(o)
   && Object.values(o).every((v) => Number.isFinite(v)));
+// `muscles` and `settingsFields` are checked only when they ARE arrays: a
+// missing or non-array one is healed by getLayout, but a number inside the
+// list reached layoutMuscles' localeCompare and blanked Train and History.
+const stringsIfArray = (a) => !Array.isArray(a) || a.every((x) => typeof x === 'string');
 const isValidMachine = (m) => !!m && isSafeId(m.id) && Number.isFinite(m.num)
   && isPlaced(m) && finiteOrAbsent(m, ['restSeconds', 'targetSets']) && isColor(m.color)
   && isNumberMap(m.exerciseSets)
+  && stringsIfArray(m.muscles) && stringsIfArray(m.settingsFields)
   && (m.exercises === undefined
     || (Array.isArray(m.exercises) && m.exercises.every((x) => typeof x === 'string')))
   && (m.grips === undefined
@@ -1360,9 +1375,18 @@ const isValidMachine = (m) => !!m && isSafeId(m.id) && Number.isFinite(m.num)
     || (Array.isArray(m.secondaryMuscles) && m.secondaryMuscles.every((x) => typeof x === 'string')))
   && (m.assisted === undefined || typeof m.assisted === 'boolean')
   && (m.assistGoal === undefined || ASSIST_GOALS.includes(m.assistGoal));
-const isValidShape = (s) => !!s && isSafeId(s.id) && isPlaced(s) && isColor(s.color);
+// A shape without a `kind` reads as a MACHINE in the editor (that is how it
+// tells the two lists apart) and crashed its card on the first tap.
+const SHAPE_KINDS = ['rect', 'line', 'fixture'];
+const isValidShape = (s) => !!s && isSafeId(s.id) && isPlaced(s) && isColor(s.color)
+  && SHAPE_KINDS.includes(s.kind);
+// The floor is bounded: the map draws one grid line per 5 units, so a
+// crafted `grid.w` of 1e8 froze the Gym screen for good. The editor itself
+// stops at 200; the cap is generous on purpose.
+const MAX_GRID = 1000;
+const isGridSide = (n) => Number.isFinite(n) && n > 0 && n <= MAX_GRID;
 const hasValidFrame = (layout) => !!layout.grid
-  && Number.isFinite(layout.grid.w) && Number.isFinite(layout.grid.h)
+  && isGridSide(layout.grid.w) && isGridSide(layout.grid.h)
   && (layout.outline === undefined || (Array.isArray(layout.outline) && layout.outline.length >= 3
     && layout.outline.every((p) => Number.isFinite(p?.x) && Number.isFinite(p?.y))));
 
@@ -1424,13 +1448,19 @@ export function cleanWorkout(w) {
       sets: e.sets.map((st) => numFields(st, [...SET_NUMBERS, 'at', 'rir'])),
     }
     : null));
-  return entries.includes(null) ? null : { ...stringsOrDrop(out, ['name', 'locker']), entries };
+  if (entries.includes(null)) return null;
+  // the route is optional: one that is not a list of objects is dropped, the
+  // workout kept — `visits: 5` blanked History and the Train hub (stats.js)
+  const { visits, ...rest } = stringsOrDrop(out, ['name', 'locker']);
+  const route = Array.isArray(visits) && visits.every((v) => v && typeof v === 'object');
+  return { ...rest, ...(route ? { visits } : {}), entries };
 }
 
 export function cleanPlan(p) {
   if (!p || !isSafeId(p.id) || !Array.isArray(p.items)
     || !p.items.every((it) => it && typeof it === 'object'
-      && (it.machineId == null || isSafeId(it.machineId)))) return null;
+      && (it.machineId == null || isSafeId(it.machineId)))
+    || typeof p.name !== 'string') return null;
   // weekdays as plantext.js's planFromImport keeps them: whole 0–6, once
   // each — a string here was a crash of the Train hub (`p.days.map`)
   const { days, ...rest } = p;
@@ -1438,10 +1468,13 @@ export function cleanPlan(p) {
     ...rest,
     ...(Array.isArray(days)
       ? { days: [...new Set(days.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))] } : {}),
+    // an item is a machine or a name (the plan-item invariant): a numeric
+    // name crashed the workout start, an item with neither rendered
+    // "undefined" in the builder
     items: p.items.map((it) => ({
-      ...stringOrDrop(numFields(it, ['num']), 'grip'),
+      ...stringsOrDrop(numFields(it, ['num']), ['grip', 'name', 'exercise']),
       ...(it.target ? { target: numFields(it.target, ['sets', ...SET_NUMBERS]) } : {}),
-    })),
+    })).filter((it) => it.machineId != null || !!it.name),
   };
 }
 
@@ -1452,6 +1485,12 @@ export function cleanSettings(settings) {
   const out = numFields(settings && typeof settings === 'object' ? settings : {},
     ['restSeconds', 'weightStep', 'defaultSets']);
   if (out.unit !== undefined && out.unit !== 'kg' && out.unit !== 'lbs') delete out.unit;
+  if (out.aiPrompt !== undefined && typeof out.aiPrompt !== 'string') delete out.aiPrompt;
+  // the bounds Settings' own steppers hold — a zero or negative step from a
+  // file went straight into every weight stepper's data-step
+  if (out.weightStep !== undefined && !(out.weightStep > 0)) delete out.weightStep;
+  if (out.restSeconds !== undefined && !(out.restSeconds >= 0)) delete out.restSeconds;
+  if (out.defaultSets !== undefined && !(out.defaultSets >= 1)) delete out.defaultSets;
   return out;
 }
 
