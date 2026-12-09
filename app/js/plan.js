@@ -181,7 +181,13 @@ export function renderPlanBuilder(root, opts = {}, onClose) {
     // imported, pasted and typed items may arrive target-less — give them
     // one so the steppers always have something to edit
     draft.items.forEach((it) => {
-      if (!it.target) it.target = targetDefaults(machineFor(it.machineId), it.exercise, it.grip, s);
+      const m = machineFor(it.machineId);
+      // …and a bound item whose machine changed type since the plan was
+      // saved (strength ↔ cardio in the Gym editor) one of the machine's
+      // shape, as bindItem does: the steppers showed "undefined" otherwise
+      if (!it.target || (m && !!m.cardio !== (it.target.distance != null))) {
+        it.target = targetDefaults(m, it.exercise, it.grip, s);
+      }
     });
     const machines = layout?.machines ?? [];
     const allMuscles = layout ? layoutMuscles(layout) : [];
@@ -374,6 +380,7 @@ export function renderPlanBuilder(root, opts = {}, onClose) {
       } else {
         draft.items.push({ machineId: id, exercise: null, target: targetDefaults(machineFor(id), null, null, s) });
       }
+      binding = null; // an index: removing items above it would re-aim the open prompt
       render();
     };
 
@@ -434,6 +441,10 @@ export function renderPlanBuilder(root, opts = {}, onClose) {
         const j = i + (btn.classList.contains('it-up') ? -1 : 1);
         if (j < 0 || j >= draft.items.length) return;
         [draft.items[i], draft.items[j]] = [draft.items[j], draft.items[i]];
+        // `binding` is an index: the open Assign prompt travels with its
+        // item, or its number field would rebind the neighbour
+        if (binding === i) binding = j;
+        else if (binding === j) binding = i;
       } else if (btn.classList.contains('it-grip')) {
         // grip chip: the same toggle — no grip means any grip
         const g = btn.dataset.grip;

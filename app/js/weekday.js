@@ -27,6 +27,7 @@ export function planDueDay(plan, now = Date.now()) {
   for (let back = 0; back < 7; back++) {
     const d = startOfDay(now);
     d.setDate(d.getDate() - back);
+    d.setHours(0, 0, 0, 0); // see planNextDay
     if (plan.days.includes(d.getDay())) return d;
   }
   return null;
@@ -38,6 +39,10 @@ export function planNextDay(plan, now = Date.now()) {
   for (let ahead = 1; ahead <= 7; ahead++) {
     const d = startOfDay(now);
     d.setDate(d.getDate() + ahead);
+    // midnight of THAT day: where a DST change skips 00:00 (Santiago,
+    // Cairo, Beirut), today's start is 01:00 and setDate carried the hour
+    // to every other day — a workout begun before 01:00 then missed its day
+    d.setHours(0, 0, 0, 0);
     if (plan.days.includes(d.getDay())) return d;
   }
   return null;
