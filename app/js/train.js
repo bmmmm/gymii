@@ -1049,10 +1049,19 @@ function showMapOverlay(layout, machine) {
 const entryFor = (active, machineId, exercise = null, grip = null) =>
   active.entries.find((e) => sameSeries(e, { machineId, exercise, grip }));
 // a slot without a grip is a wildcard: it counts every grip
-const slotEntries = (active, slot) =>
-  active.entries.filter((e) => e.machineId === slot.machineId
-    && (!slot.exercise || (e.exercise ?? null) === slot.exercise)
-    && (slot.grip == null || (e.grip ?? null) === slot.grip));
+const slotCovers = (slot, e) => e.machineId === slot.machineId
+  && (!slot.exercise || (e.exercise ?? null) === slot.exercise)
+  && (slot.grip == null || (e.grip ?? null) === slot.grip);
+// …except what a NARROWER sibling counts already. ensureSlot grows a
+// gripless slot next to "Rope" and "V-bar" the moment "no grip" is picked
+// there, and it used to count both siblings' sets: "✓ done" above "No sets
+// logged yet", and every set twice in the target tally. Each entry belongs
+// to the narrowest slot that covers it; a wildcard without such a sibling
+// still counts everything.
+const slotEntries = (active, slot) => {
+  const narrower = slot.machineId ? active.plan.filter((p) => broaderThan(slot, p)) : [];
+  return active.entries.filter((e) => slotCovers(slot, e) && !narrower.some((p) => slotCovers(p, e)));
+};
 // Twins — bound slots with the same triple ("#14 Leg press 3x10 80" plus
 // "#14 Leg press 3x6 100") — see the same entries, so each set has to
 // belong to ONE of them: the slot on screen when it was logged, which
@@ -1126,7 +1135,7 @@ const slotLive = (layout, slot) =>
 // slots have one each), so total 0 = cardio or unbound slots only.
 function targetTally(active, layout, s) {
   const goals = active.plan
-    .map((p) => [p, slotLive(layout, p) ? slotGoal(p, layout, s) : null])
+    .map((p) => [p, slotLive(layout, p) && !idleWildcard(active, p, layout, s) ? slotGoal(p, layout, s) : null])
     .filter(([, goal]) => goal);
   return {
     total: goals.reduce((n, [, goal]) => n + goal, 0),
@@ -1565,7 +1574,17 @@ function nextOpenSlot(active, layout, s, afterId, afterExercise = null, afterGri
 // opened, never logged), not a stop the plan owes you. "Next", "Busy?" and
 // "Closer:" all skip it — one predicate, so the three never disagree.
 function idleFree(active, slot, layout, s) {
-  return !!slot.free && twinShare(active, slot, layout, s) === 0;
+  return (!!slot.free && twinShare(active, slot, layout, s) === 0) || idleWildcard(active, slot, layout, s);
+}
+
+// The same for a wildcard slot next to narrower siblings (ensureSlot grew it
+// when "no grip" was merely looked at): its siblings' sets are theirs, so
+// with no set of its own it would stay open for good — a stop nobody
+// planned, and a goal the tally could never reach. A slot with a TARGET is
+// a plan's own line and stays owed.
+function idleWildcard(active, slot, layout, s) {
+  return !!slot.machineId && !slot.target && active.plan.some((p) => broaderThan(slot, p))
+    && twinShare(active, slot, layout, s) === 0;
 }
 
 // The plan index the logging screen is at: the exact (machine, exercise,

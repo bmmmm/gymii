@@ -1995,6 +1995,26 @@ const withPicker = (fn) => {
   renderTrain(root);
   assert.deepEqual(store.getActive().plan.map((p) => `${p.machineId}:${p.grip ?? '-'}`),
     ['ct:Rope', 'ct:V-bar', 'ct:-', 'm1:-'], 'an uncovered choice grows a slot after its siblings');
+  // …and counts only its own sets: it used to count the rope set too
+  // ("set 2/3", in the end "✓ done", above "No sets logged yet")
+  assert.ok(root.innerHTML.includes('Goal: 3 sets · set 1/3') && root.innerHTML.includes('No sets logged yet'),
+    'a gripless slot next to grip slots leaves their sets to them');
+  {
+    // both grips done, "no grip" merely looked at: nothing is owed there
+    const keep = store.getActive();
+    const act = store.getActive();
+    const three = [1, 2, 3].map((n) => ({ reps: 12, weight: 25, at: n }));
+    act.entries = act.entries.filter((e) => e.sets.length);
+    act.entries[0].sets = three;
+    act.entries.push({ ...act.entries[0], grip: 'V-bar', sets: three });
+    store.switchMachine(act, 'm1');
+    store.saveActive(act);
+    byId.clear();
+    renderTrain(root);
+    assert.ok(!/id="next-machine"[^>]*>Next: #9/.test(root.innerHTML),
+      `the empty wildcard is no next stop: ${root.innerHTML.match(/id="next-machine"[^>]*>[^<]*/)?.[0]}`);
+    store.saveActive(keep);
+  }
   store.saveActive({ ...store.getActive(), plan: [{ machineId: 'ct', exercise: 'Pushdown', target: { sets: 2, reps: 12, weight: 25 } }],
     currentGrip: 'V-bar' });
   byId.clear();
