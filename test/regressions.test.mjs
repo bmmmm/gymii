@@ -471,4 +471,38 @@ for (let n = 0; n <= 4; n += 1) {
     `${n}: nothing is left under a key nobody reads`);
 }
 
+// weekday.js: a weekday added mid-week — on a plan that is running — made
+// that week's earlier day "missed", though it was no plan day when it passed
+{
+  fresh();
+  store.getGyms();
+  const dayMs = 86400000;
+  const noon = new Date(2026, 7, 13, 12, 0, 0); // any fixed local noon
+  const dow = noon.getDay();
+  const realNow = Date.now;
+  try {
+    Date.now = () => noon.getTime() - 90 * dayMs;
+    store.savePlan({ id: 'pw', name: 'Push', days: [(dow + 1) % 7], items: [{ name: 'Row' }] });
+    // trained on its day last week, so the rhythm is alive
+    const trained = [{ id: 'w1', startedAt: noon.getTime() - 6 * dayMs, planId: 'pw', entries: [] }];
+    Date.now = () => noon.getTime();
+    // today the day three days back joins the plan
+    store.savePlan({ ...store.getPlans()[0], days: [(dow + 1) % 7, (dow + 4) % 7] });
+    const plan = store.getPlans()[0];
+    assert.equal(weekday.planDueDay(plan, noon).getDay(), (dow + 4) % 7, 'setup: the added day is the latest due day');
+    assert.equal(weekday.planDayState(plan, trained, noon).state, 'clear',
+      'a day that passed before it was added was never missed');
+    // …and from the next cycle on it counts like any other day
+    const later = new Date(noon.getTime() + 7 * dayMs);
+    const kept = [...trained, { id: 'w2', startedAt: noon.getTime() + dayMs, planId: 'pw', entries: [] }];
+    assert.equal(weekday.planDayState(plan, kept, later).state, 'missed', 'next week\'s is');
+    // an edit that adds no day (a rename, a day removed) moves no stamp
+    Date.now = () => noon.getTime() + 8 * dayMs;
+    store.savePlan({ ...plan, name: 'Push A', days: [(dow + 4) % 7] });
+    assert.equal(store.getPlans()[0].daysAt, noon.getTime(), 'only a gained weekday restamps');
+  } finally {
+    Date.now = realNow;
+  }
+}
+
 console.log('regressions: all assertions passed');

@@ -64,8 +64,11 @@ export function planDayState(plan, workouts, now = Date.now()) {
   if (!due) return { state: 'clear', due: null, next: null };
   const next = planNextDay(plan, now);
   const isToday = due.getTime() === startOfDay(now).getTime();
-  // a day that passed before this plan existed was never missed
-  if (plan.createdAt && due.getTime() < startOfDay(plan.createdAt).getTime()) {
+  // a day that passed before this plan existed was never missed — nor one
+  // that passed before the plan gained its newest weekday (`daysAt`,
+  // store.js savePlan): Monday added on a Thursday was no plan day then
+  const since = Math.max(plan.createdAt || 0, plan.daysAt || 0);
+  if (since && due.getTime() < startOfDay(since).getTime()) {
     return { state: 'clear', due, next };
   }
   if (planTrainedSince(plan, workouts, due)) {

@@ -807,10 +807,16 @@ export function savePlans(list) {
 // stamps `createdAt` the first time it is stored: weekday tracking must
 // not report the Monday before a plan existed as a missed one. Plans from
 // before this (and from backups) carry none and count as always-there.
+// The same goes for a WEEKDAY: `daysAt` is when the plan last gained one,
+// so Monday added on a Thursday is not this week's missed Monday. One stamp
+// for the whole list — only the most recent due day is ever judged.
 export function savePlan(plan) {
   const list = getPlans();
   const idx = list.findIndex((p) => p.id === plan.id);
   plan.updatedAt = Date.now(); // every save, unlike createdAt's first-write-only
+  if (idx !== -1 && (plan.days ?? []).some((d) => !(list[idx].days ?? []).includes(d))) {
+    plan.daysAt = plan.updatedAt;
+  }
   if (idx === -1) list.push({ createdAt: Date.now(), ...plan });
   else list[idx] = plan;
   savePlans(list);
