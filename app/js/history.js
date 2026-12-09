@@ -8,7 +8,7 @@ import {
   esc, fmtDate, fmtDay, fmtTime, workoutTotals, setStr, twoTapConfirm, plural,
   dateValue, timeValue, machineChain, keepInView, minsBetween, fmtDuration,
   parseDuration, parseDistance, hintHtml, variantStr, fieldValue, keepFocus, fmtMetric, fmtVolume, cssStr,
-  entryKind, machineIcon,
+  entryKind, machineIcon, labelOf,
 } from './ui.js';
 import { lineChart, barChart } from './chart.js';
 import {
@@ -125,7 +125,7 @@ function historyContext() {
   workouts.forEach((w) => w.entries.forEach((e) => {
     const key = seriesKey(e);
     machines.set(key, {
-      machineId: e.machineId, exercise: e.exercise ?? null, grip: e.grip ?? null, num: e.num, label: e.label,
+      machineId: e.machineId, exercise: e.exercise ?? null, grip: e.grip ?? null, num: e.num, label: labelOf(e),
       last: Math.max(machines.get(key)?.last ?? -Infinity, w.startedAt),
     });
   }));
@@ -413,7 +413,7 @@ function domainFor(range, points, now = Date.now()) {
 // else the most recently trained.
 const shownKey = (recent) =>
   (recent.some(([k]) => k === pickedMachine) ? pickedMachine : recent[0]?.[0] ?? null);
-const machineName = (m) => `#${m.num} ${m.label}${variantStr(m) ? ` · ${variantStr(m)}` : ''}`;
+const machineName = (m) => `${m.num != null ? `#${m.num} ` : ''}${m.label}${variantStr(m) ? ` · ${variantStr(m)}` : ''}`;
 
 // The first CHIP_LIMIT by last use, plus the shown one wherever it ranks.
 function machineChipsHtml(recent) {
@@ -919,7 +919,7 @@ function wireWorkoutList(root, list, items, s, layout, { readOnly = false } = {}
       // the chosen chip again = no grip, unless a gripless twin exists
       const next = entry.grip === gripChip.dataset.grip ? null : gripChip.dataset.grip;
       if (gripTaken(editDraft, ei, next)) {
-        gripMsg = { ei, text: `Another entry already logs ${entry.exercise ?? entry.label}${
+        gripMsg = { ei, text: `Another entry already logs ${entry.exercise ?? labelOf(entry)}${
           next ? ` with ${next}` : ' without a grip'}` };
         renderList();
         return;
@@ -1021,8 +1021,8 @@ const minsPart = (w) => (Number.isFinite(w.finishedAt) && w.finishedAt > w.start
 // badge. Entries snapshot the type flags but never the muscles, so the icon
 // reads the LIVE machine while it exists and falls back to the entry's own
 // flags (cardio, bodyweight) once it is gone.
-const entryTitle = (e, layout) => `#${esc(e.num)} <span class="machine-icon" aria-hidden="true">${
-  machineIcon(layout?.machines?.find((m) => m.id === e.machineId) ?? e)}</span> ${esc(e.label)}${
+const entryTitle = (e, layout) => `${e.num != null ? `#${esc(e.num)} ` : ''}<span class="machine-icon" aria-hidden="true">${
+  machineIcon(layout?.machines?.find((m) => m.id === e.machineId) ?? e)}</span> ${esc(labelOf(e))}${
   variantStr(e) ? ` · ${esc(variantStr(e))}` : ''}`;
 
 function workoutHtml(w, s, layout, open = false, readOnly = false) {
@@ -1141,7 +1141,7 @@ function editWorkoutHtml(w, s, layout, gripMsg = null) {
       <div class="entry-line">
         <div class="spread"><div>${entryTitle(e, layout)}</div>
           <button class="x entry-del" data-ei="${ei}"
-            aria-label="Remove ${esc(e.label)} from this workout">✕</button></div>
+            aria-label="Remove ${esc(labelOf(e))} from this workout">✕</button></div>
         ${gripChips(w, e, ei, layout, gripMsg)}
         ${e.sets.map((st, si) => `
           <div class="set-row">

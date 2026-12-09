@@ -519,4 +519,31 @@ for (let n = 0; n <= 4; n += 1) {
   assert.equal(store.defaultDistance(store.getSettings()), 0.5);
 }
 
+// cosmetics: a machine or an entry without a label printed "undefined", and
+// a startedAt no Date can hold (1e300 is finite) printed "Invalid Date"
+{
+  fresh();
+  store.getGyms();
+  const nameless = machine('m9', 9, 'x');
+  delete nameless.label;
+  store.importData(template((g) => g.machines.push(nameless)));
+  assert.equal(store.getLayout().machines[0].label, 'Machine 9', 'a machine without a label reads as the editor names one');
+  const w = (id, startedAt, extra = {}) => ({
+    id, startedAt, finishedAt: startedAt + 6e5, ...extra,
+    entries: [{ machineId: 'gone', num: 3, label: 7, settings: {}, sets: [{ reps: 5, weight: 20, at: 1e300 }] }],
+  });
+  assert.equal(store.cleanWorkout(w('far', 1e300)), null, 'a startedAt beyond a Date is no record');
+  assert.equal(store.cleanWorkout(w('far', -1e300)), null);
+  const kept = store.cleanWorkout(w('ok', 8.64e15 - 6e5, { finishedAt: 1e300 }));
+  assert.deepEqual(['finishedAt' in kept, 'at' in kept.entries[0].sets[0]], [false, false],
+    'the other moments are dropped, the record kept');
+  store.importData({ app: 'gymii', kind: 'backup', gym: null, workouts: [w('w1', Date.now() - 864e5)], plans: [] });
+  const root = stubEl();
+  renderHistory(root, { entry: true });
+  root.querySelector('#open-workouts').listeners.click();
+  const html = `${root.innerHTML}${root.querySelector('#workout-list').innerHTML}`;
+  assert.ok(html.includes('Machine 3'), 'an entry without a label is named after its number');
+  assert.ok(!html.includes('undefined') && !html.includes('Invalid Date'), strip(html).slice(0, 300));
+}
+
 console.log('regressions: all assertions passed');

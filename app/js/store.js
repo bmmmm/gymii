@@ -1436,13 +1436,19 @@ function healKind(m) {
   delete healed.assisted;
   return healed;
 }
-const healKinds = (layout) => ({ ...layout, machines: layout.machines.map(healKind) });
+// A file or a peer may leave a machine's label out (isValidMachine does not
+// ask for one), or send one that is no text: every list printed
+// "undefined". It gets the name the editor gives a machine whose label was
+// emptied.
+const healLabel = (m) => (typeof m.label === 'string' ? m : { ...m, label: `Machine ${m.num}` });
+const healKinds = (layout) => ({ ...layout, machines: layout.machines.map(healKind).map(healLabel) });
 
 export function cleanLayout(layout, local = null) {
   if (!layout || typeof layout !== 'object') return null;
   const out = {
     ...layout,
-    machines: (Array.isArray(layout.machines) ? layout.machines : []).filter(isValidMachine).map(healKind),
+    machines: (Array.isArray(layout.machines) ? layout.machines : [])
+      .filter(isValidMachine).map(healKind).map(healLabel),
     shapes: (Array.isArray(layout.shapes) ? layout.shapes : []).filter(isValidShape),
   };
   if (!hasValidFrame(out)) {
@@ -1463,15 +1469,23 @@ export function cleanLayout(layout, local = null) {
 // compare (name, locker, an entry's label/exercise/grip) are strings or
 // dropped — a number there crashed History's localeCompare.
 const stringsOrDrop = (o, keys) => keys.reduce(stringOrDrop, o);
+const isMoment = (v) => Number.isFinite(v) && Math.abs(v) <= 8.64e15; // what a Date can hold
 export function cleanWorkout(w) {
   if (!w || !isSafeId(w.id) || !Array.isArray(w.entries)) return null;
   const out = numFields(w, ['startedAt', 'finishedAt', 'updatedAt']);
-  if (!Number.isFinite(out.startedAt)) return null;
+  // …and a finite number is not yet a moment: 1e300 is no date ("Invalid
+  // Date" on every screen, NaN in every sort key made of a day)
+  if (!isMoment(out.startedAt)) return null;
+  if (!isMoment(out.finishedAt)) delete out.finishedAt;
   const entries = w.entries.map((e) => (e && (e.machineId == null || isSafeId(e.machineId))
     && Array.isArray(e.sets)
     ? {
       ...flagOrDrop(stringsOrDrop(numFields(e, ['num']), ['grip', 'exercise', 'label']), 'assisted'),
-      sets: e.sets.map((st) => numFields(st, [...SET_NUMBERS, 'at', 'rir'])),
+      sets: e.sets.map((st) => {
+        const set = numFields(st, [...SET_NUMBERS, 'at', 'rir']);
+        if (!isMoment(set.at)) delete set.at;
+        return set;
+      }),
     }
     : null));
   if (entries.includes(null)) return null;

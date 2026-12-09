@@ -17,7 +17,7 @@ import {
   esc, fmtDuration, workoutTotals, setStr, twoTapConfirm, stepperField, plural, machineChain,
   minsBetween,
   primeAudio, playTimerSound, keepInView, parseDuration, parseDistance, hintHtml, fieldValue,
-  variantStr, entryKind, machineIcon, minimalToggleHtml, wireMinimalToggle,
+  variantStr, entryKind, machineIcon, minimalToggleHtml, wireMinimalToggle, labelOf,
 } from './ui.js';
 import { ensurePersisted } from './persist.js';
 import { loadDemoData } from './demo.js';
@@ -1262,8 +1262,8 @@ function renderOverview(root, layout, active, message = '') {
         <span class="plan-status">assign</span>
       </button>`;
     }
-    const num = machine?.num ?? entries[0].num;
-    const label = machine?.label ?? entries[0].label;
+    const num = machine?.num ?? entries[0].num ?? '?';
+    const label = machine?.label ?? labelOf(entries[0]);
     const slotSets = twinShare(active, slot, layout, s);
     const done = slotDone(active, slot, layout, s);
     const goal = slotGoal(slot, layout, s);
