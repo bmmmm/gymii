@@ -133,26 +133,42 @@ function migrateProfileEra() {
   localStorage.removeItem('gymii.profiles');
 }
 
+// The pre-profile move, one part at a time (copy, then drop the old key —
+// a full storage has no room for both copies of everything). What makes it
+// replayable is the id: it is written down BEFORE the first part moves, so
+// a start after a refused write (quota) carries on under the same gym.
+// With a fresh id per attempt, the parts already moved stayed behind under
+// a gym no registry listed — the layout or the whole history gone, an empty
+// "My gym" in their place.
+const MIGRATING_KEY = 'gymii.migrating';
+const LEGACY_PARTS = [['gym', 'layout'], ['workouts', 'workouts'], ['active', 'active']];
+const migratingId = () => {
+  const id = localStorage.getItem(MIGRATING_KEY);
+  return id && /^[a-z0-9]{1,32}$/.test(id) ? id : null;
+};
+
 function ensureGyms() {
   migrateProfileEra();
   let gyms = read(KEYS.gyms, null);
   if (gyms) return gyms;
-  const id = uid();
-  let name = 'My gym';
-  const legacyLayout = localStorage.getItem('gymii.gym');
-  if (legacyLayout) {
-    try { name = JSON.parse(legacyLayout).name || name; } catch { /* keep default */ }
-  }
+  const resumed = migratingId();
+  const id = resumed ?? uid();
   // pre-profile top-level keys; the one called 'gym' back then is the layout
-  [['gym', 'layout'], ['workouts', 'workouts'], ['active', 'active']].forEach(([from, to]) => {
-    const raw = localStorage.getItem(`gymii.${from}`);
-    if (raw != null) {
-      localStorage.setItem(scopedKey(id, to), raw);
-      localStorage.removeItem(`gymii.${from}`);
-    }
+  const legacy = LEGACY_PARTS.filter(([from]) => localStorage.getItem(`gymii.${from}`) != null);
+  if (legacy.length && !resumed) localStorage.setItem(MIGRATING_KEY, id);
+  legacy.forEach(([from, to]) => {
+    localStorage.setItem(scopedKey(id, to), localStorage.getItem(`gymii.${from}`));
+    localStorage.removeItem(`gymii.${from}`);
   });
+  // read where it lives NOW: on a replay the legacy key is long gone
+  let name = 'My gym';
+  const layout = localStorage.getItem(scopedKey(id, 'layout'));
+  if (layout) {
+    try { name = JSON.parse(layout).name || name; } catch { /* keep default */ }
+  }
   gyms = { v: 1, list: [{ id, name }], activeId: id };
   write(KEYS.gyms, gyms);
+  localStorage.removeItem(MIGRATING_KEY); // the registry is the commit signal
   return gyms;
 }
 
@@ -1574,11 +1590,12 @@ export function storedBytes() {
 // outlive its reset).
 export function clearAll() {
   const gyms = read(KEYS.gyms, null);
-  gyms?.list.forEach((g) => GYM_PARTS
+  // …and a gym a refused pre-profile migration left half-moved
+  [...(gyms?.list ?? []), { id: migratingId() }].forEach((g) => g.id && GYM_PARTS
     .forEach((part) => localStorage.removeItem(scopedKey(g.id, part))));
   // the pre-profile top-level keys keep their historical names — 'gymii.gym'
   // held what is now the layout, and does NOT follow the gym→layout rename
-  [KEYS.gyms, 'gymii.profiles', KEYS.settings, PENDING_DELETES_KEY,
+  [KEYS.gyms, 'gymii.profiles', KEYS.settings, PENDING_DELETES_KEY, MIGRATING_KEY,
     'gymii.gym', 'gymii.workouts', 'gymii.active']
     .forEach((k) => localStorage.removeItem(k));
 }

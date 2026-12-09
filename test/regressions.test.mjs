@@ -451,4 +451,24 @@ const strip = (html) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
   assert.equal(b.machines[1].num, 14, 'the input is never mutated');
 }
 
+// ensureGyms: a write refused part-way through the pre-profile migration —
+// the next start minted another gym id, and whatever had moved already
+// (the layout, or all of it) stayed under a gym no registry listed
+for (let n = 0; n <= 4; n += 1) {
+  const m = fresh();
+  m.set('gymii.gym', JSON.stringify(store.newLayout('Legacy gym')));
+  m.set('gymii.workouts', JSON.stringify([{ id: 'lw', startedAt: 1, finishedAt: 2, entries: [] }]));
+  m.set('gymii.active', JSON.stringify({ id: 'la', startedAt: 3, entries: [], plan: [] }));
+  failWritesAfter(n); // the marker, three parts, the registry: five writes
+  assert.throws(() => store.getGyms(), /quota/i, `write ${n + 1} is refused`);
+  failWritesAfter(Infinity);
+  const { list, activeId } = store.getGyms();
+  assert.deepEqual(list.map((g) => g.name), ['Legacy gym'], `${n}: one gym, under the layout's name`);
+  assert.equal(store.getLayout()?.name, 'Legacy gym', `${n}: the layout is there`);
+  assert.deepEqual(store.getWorkouts().map((w) => w.id), ['lw'], `${n}: the history too`);
+  assert.equal(store.getActive()?.id, 'la', `${n}: and the running workout`);
+  assert.deepEqual([...m.keys()].filter((k) => k !== 'gymii.gyms' && !k.startsWith(`gymii.${activeId}.`)), [],
+    `${n}: nothing is left under a key nobody reads`);
+}
+
 console.log('regressions: all assertions passed');
