@@ -84,7 +84,16 @@ there would be invisible to a fresh clone, to CI and to cloud agents.
   gate: manifest ↔ files ↔ real import validation), `untrusted` (crafted
   templates, backups and AI pastes refused or repaired at entry, and
   hostile values seeded straight into storage rendering escaped in every
-  view — the sync half is sync.test.mjs block 19), `sw` (the real
+  view — the sync half is sync.test.mjs block 19), `regressions` (the
+  2026-12-09 bug hunt, one block per bug on a storage of its own: the
+  refused delete-queue write, the stale profile registry, crafted
+  muscles/shape kind/grid/visits/plan items/settings, a gym deleted
+  mid-sync, junk tombstones, the delete queue's stale snapshot, the
+  unstamped-layout tie, plan-text names ending in "x", `#1000`, odd
+  seconds, back-logged cardio and twin lines, the DST midnight in
+  `America/Santiago`, the assisted rep trend, the cardio prefill, and
+  four view pins over a stub DOM — a new cross-module regression goes
+  there when no module suite has the harness for it), `sw` (the real
   `app/sw.js` run in a `node:vm` sandbox: method/origin gate, cache writes,
   offline fallback, the head script that must agree with `applyTheme` (`app/js/theme-boot.js`), and the stalled-network timeout — the sandbox owns
   `setTimeout`, so 2.5 s are proven in microseconds). Modules import
