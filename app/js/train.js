@@ -924,7 +924,9 @@ function machinePicker(container, layout, onPick, { actionLabel = 'Open', active
   const errIdle = err.textContent;
 
   const go = () => {
-    const num = Math.round(parseFloat(input.value));
+    // fieldValue: a focused number field is armed — empty while it still
+    // shows its number — and iOS does not blur it before the button's click
+    const num = Math.round(parseFloat(fieldValue(input)));
     if (!num || num < 1) return;
     const machine = findMachineByNum(layout, num);
     if (!machine) {
@@ -1093,8 +1095,14 @@ function twinShare(active, slot, layout, s) {
 // mid-workout, and the slot shape is pinned by the tests. null when the
 // slot is unbound, its machine is gone, or the machine is cardio (a bout is
 // one set, never a tally).
-const slotGoal = (slot, layout, s) => slot.target?.sets
-  || setGoalFor((layout?.machines ?? []).find((m) => m.id === slot.machineId), slot.exercise ?? null, s);
+// The machine is asked FIRST: a strength target left on a slot whose machine
+// is cardio by now (retyped after planning, a hand-written plan file) used
+// to count a treadmill bout as "set 1/3".
+const slotGoal = (slot, layout, s) => {
+  const machine = (layout?.machines ?? []).find((m) => m.id === slot.machineId);
+  if (machine?.cardio) return null;
+  return slot.target?.sets || setGoalFor(machine, slot.exercise ?? null, s);
+};
 // A target that names a load or a bout — what the log head, the prefill
 // and a twin's overview row can show; a sets-only {sets} is a goal, not one
 const fullTarget = (t) => !!t && (t.reps != null || t.distance != null);
@@ -1506,7 +1514,8 @@ function renderBind(root, layout, active) {
   };
 
   root.querySelector('#bind-go').addEventListener('click', () => {
-    const wanted = Math.round(parseFloat(root.querySelector('#bind-num').value) || 0);
+    // fieldValue: the prefilled number is armed (empty) once focused
+    const wanted = Math.round(parseFloat(fieldValue(root.querySelector('#bind-num'))) || 0);
     if (wanted < 1) return;
     // an unknown number creates the machine under the item's own name,
     // inheriting the target's type — see bindOrCreateMachine; the layout
@@ -1676,7 +1685,8 @@ const targetStr = (t, type, s) => (type === 'cardio'
     ? `${t.sets} × ${t.reps}${t.weight ? ` @ BW+${t.weight} ${s.unit}` : ''}`
     : type === 'assisted'
       ? `${t.sets} × ${t.reps}${t.weight ? ` @ −${t.weight} ${s.unit}` : ' unassisted'}`
-      : `${t.sets} × ${t.reps} @ ${t.weight} ${s.unit}`);
+      // a target from a file may name no weight: "@ undefined kg" otherwise
+      : `${t.sets} × ${t.reps}${t.weight != null ? ` @ ${t.weight} ${s.unit}` : ''}`);
 
 // One logged (or about-to-be-logged) set in words, by the entry's type —
 // the set list, the log button and "Next:" on the rest screen. Assisted
@@ -2530,7 +2540,18 @@ export function nextSetDefaults(entry, last, type, s, target = null) {
       ...(st.level >= 1 ? { level: Math.round(st.level) } : {}) }
     : { reps: st.reps ?? 10, weight: st.weight ?? 0 });
   if (entry.sets.length) return from(entry.sets[entry.sets.length - 1]);
-  if (target) return from(target);
+  if (target) {
+    // "Treadmill 20min" is stored as { distance: 0, seconds: 1200 }: the
+    // half the plan did not name is no goal of 0 — it falls back to last
+    // time, else the base, instead of offering "0 m · 20:00" to log
+    if (type !== 'cardio') return from(target);
+    const prev = last?.sets?.[0] ?? {};
+    return from({
+      ...target,
+      distance: target.distance || prev.distance || undefined,
+      seconds: target.seconds || prev.seconds || undefined,
+    });
+  }
   if (last?.sets?.length) return from(last.sets[0]);
   return base;
 }
