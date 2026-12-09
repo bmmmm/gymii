@@ -1,7 +1,7 @@
 import {
   getLayout, saveLayout, getSettings, saveSettings, getActive, saveActive, finishWorkout,
   getWorkouts, getPlans, savePlan, uid,
-  usageByMachine, layoutMuscles, distUnit, newLayout, addMachine, nextNum,
+  usageByMachine, layoutMuscles, distUnit, defaultDistance, newLayout, addMachine, nextNum,
   ensureMachine, addMachineVariant, bindItemTo, machineTrainedWhole, newEntry, nameChipsFor, skipPlanDay, machineBrand,
   newestStampedSet, setAssistGoal, COMMON_GRIPS,
   switchMachine, rateLastSet, usageByMuscle, MUSCLE_GROUPS, setGoalFor, setTargetSets, lastEntryIn, lastGripIn,
@@ -2548,7 +2548,7 @@ function renderLog(root, layout, active, reveal = null, message = '') {
 // precedence matrix is pure logic and pinning it through the stub DOM would
 // only test the renderer.
 export function nextSetDefaults(entry, last, type, s, target = null) {
-  const base = type === 'cardio' ? { distance: s.unit === 'kg' ? 1000 : 0.5, seconds: 600 }
+  const base = type === 'cardio' ? { distance: defaultDistance(s), seconds: 600 }
     : type === 'bodyweight' ? { reps: 10, weight: 0 } : { reps: 10, weight: 20 };
   // a copy with every field present — a stored set may lack one (`at` and
   // even `weight` are optional), and "undefined kg × 8" is no prefill

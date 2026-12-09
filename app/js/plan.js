@@ -8,7 +8,7 @@
 
 import {
   getLayout, ensureMachine, addMachineVariant, bindItemTo, machineTrainedWhole, getPlans, savePlan, deletePlan,
-  lastEntryFor, getSettings, getWorkouts, uid, distUnit,
+  lastEntryFor, getSettings, getWorkouts, uid, distUnit, defaultDistance,
   layoutMuscles, nameChipsFor,
 } from './store.js';
 import { isUnbound, parsePlanText, planItemsFrom, planToText } from './plantext.js';
@@ -41,7 +41,7 @@ function targetDefaults(machine, exercise, grip, s) {
   const st = typed?.sets[typed.sets.length - 1];
   if (machine.cardio) {
     return {
-      distance: st?.distance ?? (s.unit === 'kg' ? 1000 : 0.5),
+      distance: st?.distance ?? defaultDistance(s),
       seconds: st?.seconds ?? 600,
       // the level rides along like the log stepper's chain: a whole step
       // from 1 up, absent when the last set named none

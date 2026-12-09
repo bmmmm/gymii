@@ -505,4 +505,18 @@ for (let n = 0; n <= 4; n += 1) {
   }
 }
 
+// plantext.js: a pasted cardio target without a distance got 1000 — a
+// thousand MILES in imperial, where stored distances are miles
+{
+  fresh();
+  const layout = store.newLayout('G');
+  layout.machines.push(machine('tm', 4, 'Treadmill', { cardio: true }));
+  store.saveLayout(layout);
+  const bout = () => plantext.planFromImport({ items: [{ num: 4, seconds: 600 }] }).plan.items[0].target;
+  assert.deepEqual(bout(), { distance: 1000, seconds: 600 }, 'metric: 1000 m, as before');
+  store.setUnit('lbs');
+  assert.deepEqual(bout(), { distance: 0.5, seconds: 600 }, 'imperial: half a mile, the log screen\'s own default');
+  assert.equal(store.defaultDistance(store.getSettings()), 0.5);
+}
+
 console.log('regressions: all assertions passed');

@@ -3,7 +3,7 @@
 // store.js imports planFromImport back for importData — a cycle that only
 // ever crosses at call time (neither module calls the other while loading).
 import {
-  bindOrCreateMachine, convertDistance, convertWeight, distUnit, getLayout, getPlans,
+  bindOrCreateMachine, convertDistance, convertWeight, defaultDistance, distUnit, getLayout, getPlans,
   getSettings, M_PER_MI, newEntry, newLayout, numFields, saveLayout, uid,
 } from './store.js';
 import { sameSeries } from './stats.js'; // stats.js imports nothing: no cycle
@@ -180,7 +180,7 @@ function normalizeTarget(raw, cardio) {
     // (a note's or an LLM's 0, junk) is none — absent, never 0
     const level = Number.isFinite(raw.level) ? Math.round(raw.level) : 0;
     return raw.distance != null || raw.seconds != null
-      ? { distance: pos(raw.distance, 1000), seconds: int(raw.seconds, 0, 600), ...(level >= 1 ? { level } : {}) }
+      ? { distance: pos(raw.distance, defaultDistance(getSettings())), seconds: int(raw.seconds, 0, 600), ...(level >= 1 ? { level } : {}) }
       : null;
   }
   return raw.sets != null || raw.reps != null || raw.weight != null

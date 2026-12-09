@@ -1010,6 +1010,10 @@ export function getSettings() {
 
 // Distances pair with the weight unit: meters in metric, miles in imperial.
 export const distUnit = (settings) => (settings.unit === 'kg' ? 'm' : 'mi');
+// The distance a cardio bout starts from when nothing says otherwise — in
+// the display unit, like every stored distance: 1000 m, or half a mile. One
+// place: a bare 1000 in imperial is a thousand miles.
+export const defaultDistance = (settings) => (settings.unit === 'kg' ? 1000 : 0.5);
 
 const LB_PER_KG = 2.2046226218;
 export const M_PER_MI = 1609.344;
