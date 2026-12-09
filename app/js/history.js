@@ -484,7 +484,10 @@ const progressCard = {
       const reps = (kind === 'bodyweight' && !series.some((p) => p.top.weight > 0))
         || (kind === 'assisted' && assistViewOf(getSettings()) === 'reps');
       const pointValue = (p) => (kind === 'cardio' ? p.top.distance : reps ? p.top.reps : p.top.weight);
-      const points = series.map((p) => ({ t: p.t, v: pointValue(p), workoutId: p.workoutId, e1rm: p.e1rm }));
+      // a reps chart plots only workouts whose reps are KNOWN: a set logged
+      // by weight alone (Minimal mode) reads 0 in the series, never "0 reps"
+      const points = series.filter((p) => !reps || p.top.reps > 0)
+        .map((p) => ({ t: p.t, v: pointValue(p), workoutId: p.workoutId, e1rm: p.e1rm }));
       const metric = kind === 'cardio' ? `top distance (${distUnit(s)})`
         : kind === 'bodyweight' ? (reps ? 'top reps' : `top added weight (${unit})`)
           : kind === 'assisted' ? (reps ? 'reps at the least assist' : `assist (${unit}) — lower is stronger`)
@@ -1009,8 +1012,10 @@ const totalsPart = (w, s) => {
   const totals = workoutTotals(w, s);
   return totals ? ` · ${totals}` : '';
 };
-const minsOf = (w) => // finishedAt can be absent in imported data
-  minsBetween(w.startedAt, w.finishedAt ?? w.startedAt);
+// " · 42 min" — or nothing: a back-logged workout has no finishedAt by
+// design (so can imported data), and "1 min" was a duration nobody measured
+const minsPart = (w) => (Number.isFinite(w.finishedAt) && w.finishedAt > w.startedAt
+  ? ` · ${minsBetween(w.startedAt, w.finishedAt)} min` : '');
 
 // "#14 🦵 Leg press · Rope" — the icon after the number like the rows'
 // badge. Entries snapshot the type flags but never the muscles, so the icon
@@ -1026,7 +1031,7 @@ function workoutHtml(w, s, layout, open = false, readOnly = false) {
   return `<details class="workout"${open ? ' open' : ''}>
     <summary>
       <div class="spread"><strong>${fmtDate(w.startedAt)}</strong>
-        <span class="muted">${fmtTime(w.startedAt)} · ${minsOf(w)} min</span></div>
+        <span class="muted">${fmtTime(w.startedAt)}${minsPart(w)}</span></div>
       <div class="muted">${w.name ? `<strong>${esc(w.name)}</strong> · ` : ''}${chain}</div>
       <div class="muted">${plural(sets, 'set')}${totalsPart(w, s)}${w.locker
         ? ` · 🔒 ${esc(w.locker)}` : ''}</div>
@@ -1123,7 +1128,7 @@ function editWorkoutHtml(w, s, layout, gripMsg = null) {
   return `<details class="workout" open>
     <summary>
       <div class="spread"><strong>${fmtDate(w.startedAt)}</strong>
-        <span class="muted">${fmtTime(w.startedAt)} · ${minsOf(w)} min</span></div>
+        <span class="muted">${fmtTime(w.startedAt)}${minsPart(w)}</span></div>
       <div class="muted">Editing — ${plural(sets, 'set')}${totalsPart(w, s)}</div>
     </summary>
     <div class="row">
@@ -1144,7 +1149,7 @@ function editWorkoutHtml(w, s, layout, gripMsg = null) {
             <span class="edit-set">${e.cardio ? `
               <input type="text" inputmode="decimal" autocomplete="off" data-kind="distance"
                 class="edit-distance" data-ei="${ei}" data-si="${si}"
-                value="${esc(st.distance)}" aria-label="Distance (${du})"> ${du} ·
+                value="${esc(st.distance ?? '')}" aria-label="Distance (${du})"> ${du} ·
               <input type="text" inputmode="numeric" autocomplete="off" data-kind="time"
                 class="edit-minutes" data-ei="${ei}" data-si="${si}"
                 value="${fmtDuration(st.seconds)}" aria-label="Time (m:ss)"> · L

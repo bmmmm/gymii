@@ -877,7 +877,9 @@ export function assistGoal(machine, points = [], targetReps = null) {
   if (pts.length >= 2) {
     const [a, b] = [pts[0].top, pts[pts.length - 1].top];
     if (b.weight < a.weight) return { goal: 'strength', observed: true, basis: 'trend' };
-    if (b.weight === a.weight && b.reps > a.reps) return { goal: 'endurance', observed: true, basis: 'trend' };
+    // …from KNOWN reps: a top set logged without them reads 0 here, and
+    // "0 → 6" is no rep trend, just the first time they were written down
+    if (b.weight === a.weight && a.reps > 0 && b.reps > a.reps) return { goal: 'endurance', observed: true, basis: 'trend' };
   }
   // a top set without reps (Minimal mode logs the assist alone) reads 0 in
   // the series: it says nothing about the rep range, so it is no basis
