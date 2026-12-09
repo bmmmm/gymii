@@ -27,6 +27,7 @@ export function planDueDay(plan, now = Date.now()) {
   for (let back = 0; back < 7; back++) {
     const d = startOfDay(now);
     d.setDate(d.getDate() - back);
+    d.setHours(0, 0, 0, 0); // see planNextDay
     if (plan.days.includes(d.getDay())) return d;
   }
   return null;
@@ -38,6 +39,10 @@ export function planNextDay(plan, now = Date.now()) {
   for (let ahead = 1; ahead <= 7; ahead++) {
     const d = startOfDay(now);
     d.setDate(d.getDate() + ahead);
+    // midnight of THAT day: where a DST change skips 00:00 (Santiago,
+    // Cairo, Beirut), today's start is 01:00 and setDate carried the hour
+    // to every other day — a workout begun before 01:00 then missed its day
+    d.setHours(0, 0, 0, 0);
     if (plan.days.includes(d.getDay())) return d;
   }
   return null;
@@ -59,8 +64,11 @@ export function planDayState(plan, workouts, now = Date.now()) {
   if (!due) return { state: 'clear', due: null, next: null };
   const next = planNextDay(plan, now);
   const isToday = due.getTime() === startOfDay(now).getTime();
-  // a day that passed before this plan existed was never missed
-  if (plan.createdAt && due.getTime() < startOfDay(plan.createdAt).getTime()) {
+  // a day that passed before this plan existed was never missed — nor one
+  // that passed before the plan gained its newest weekday (`daysAt`,
+  // store.js savePlan): Monday added on a Thursday was no plan day then
+  const since = Math.max(plan.createdAt || 0, plan.daysAt || 0);
+  if (since && due.getTime() < startOfDay(since).getTime()) {
     return { state: 'clear', due, next };
   }
   if (planTrainedSince(plan, workouts, due)) {

@@ -28,7 +28,11 @@ per-gym keys `gymii.<gid>.layout|workouts|active`, settings stay global
 (`gymii.settings`). Two historical shapes migrate lazily in
 `ensureGyms()`: the profile era (`gymii.profiles`, and a `gym` part per
 id) and pre-profile top-level keys. Parts move before the registry, so
-a crash mid-migration replays instead of orphaning a layout.
+a crash mid-migration replays instead of orphaning a layout. The
+pre-profile move mints the gym's id, so it writes that id down first
+(`gymii.migrating`, dropped once the registry is committed): a replay
+after a refused write carries on under the SAME gym instead of leaving
+the parts already moved under an id no registry lists.
 Untrusted input (§ untrusted input in the file): a backup, a gym
 template, an AI-pasted plan and a sync blob may come from someone else,
 and the views put stored ids, numbers, colors and the unit into
@@ -237,7 +241,11 @@ weekday ints (locker-style: dropped when emptied), today's plans sort
 first on the start screen; part of backups, wiped with the gym.
 `savePlan()` stamps `createdAt` on FIRST store only — weekday tracking
 must not report the Monday before a plan existed as missed; plans from
-backups carry none and count as always-there. Finished workouts carry
+backups carry none and count as always-there. It stamps `daysAt` whenever
+a stored plan GAINS a weekday, for the same reason: a due day before
+`max(createdAt, daysAt)` is `clear`, so Monday added on a Thursday is not
+this week's missed Monday (one stamp for the list — only the most recent
+due day is ever judged). Finished workouts carry
 `planId` (set by `finishWorkout` from `active.planId`), so "was this
 plan trained?" is exact; older workouts fall back to a name match.
 WEEKDAY STATE (`planDayState`, all pure date maths over an injectable
@@ -433,7 +441,8 @@ unencrypted variant exactly when `e2eAvailable()` is false; pairing
 follows the code's mode either way.
 AMBIENT SYNC (M2): `initAmbientSync()` (called once from app.js) wires
 visibilitychange/online plus the store notifier; edits debounce 8 s into
-a push, pulls throttle to one per minute, `ambientFinished()` /
+a push (one timer PER GYM — a shared one let an edit in gym B cancel gym
+A's push, and every other trigger syncs the active gym only), pulls throttle to one per minute, `ambientFinished()` /
 `ambientWorkoutStart()` are called from train.js. One sync in flight per
 gym ever (a mid-run trigger sets `again`, the run repeats once); across
 tabs Web Locks picks one winner. THE DIRTY FLAG is load-bearing: raised
@@ -851,7 +860,10 @@ so whichever control saves, a field is persisted exactly as its own
 `change` would write it, never `''` or untrimmed; the later `change` then
 changes nothing and records no undo step. Undo/redo drop staged text. A
 field abandoned without a blur keeps its raw text until its next `change`
-or an undo.
+or an undo. The gym's own text fields on the overview card (address,
+postcode, city, country, layout name) stage the same way under the
+stand-in `GYM` and commit through `GYM_TEXT`, which writes into the LIVE
+layout (an undo replaces the layout object).
 BRAND: the page's Brand card (below the plan) owns the `MACHINE_BRANDS` chips +
 free text (`#gym-brands`, writes through store's `setGymBrand`; typed
 text goes through `matchBrand`; a hint line counts the brands machines
@@ -867,7 +879,11 @@ BESIDE the stepper, never a `<label>` around it, which handed a tap on
 the text to the "−" button; each ± carries an aria-label ("Decrease
 floor width"). The floor shrinks only down to what is on it
 (`itemsExtent`, min 20) — an item past the new edge was drawn off the
-floor where no tap reaches it — and `#floor-msg` says why in place.
+floor where no tap reaches it — and `#floor-msg` says why in place. A
+wall piece (door, entrance, window) reaches only to its CENTRE: it sits
+centred on its wall, so its box pokes past the edge by design, and read
+by that box a "−" once made the floor larger. The size never grows on a
+shrink, and an item without a position reaches nowhere (no NaN floor).
 `redraw()` runs per pointermove, so it reads no storage: the map mode is
 closure state the Colors/Usage chips keep current, the Usage counts are
 computed once per editor render (`usageCache`). The
@@ -1055,7 +1071,12 @@ grip = a WILDCARD that counts every grip, which is why old plans and
 slots need no migration) — a repeat plans one slot per (machine,
 exercise, grip) triple so "Next:" walks every exercise and grip, and a
 slot strictly broader than a sibling is dropped (it would count the same
-sets twice). The log screen's slot is the exact triple, else the
+sets twice). `ensureSlot` can still grow one mid-workout ("no grip"
+picked next to grip slots), so `slotEntries` gives each entry to the
+NARROWEST slot that covers it — a wildcard counts every grip only while
+no sibling names that grip — and such a grown slot (no target) without a
+set of its own is idle like an idle free slot: no "Next" stop, no goal in
+the tally. The log screen's slot is the exact triple, else the
 gripless slot of that exercise, else the machine's first. The grip on
 screen is `active.currentGrip`: absent = unresolved (resolveEntry takes
 the first open slot here that names a grip, else `lastGripFor`, as long
@@ -1211,8 +1232,9 @@ happy path is one tap per set: the log button always names what it logs
 slot's target is met the Next button takes over as the primary action
 (log button demoted). `targetTally()` reports plan-wide progress on the
 overview line and in the finish message, which leads with the duration
-(`ui.js`'s `minsBetween()` — the overview line and History's `minsOf`
-share it). The Train tab's ROOT is a
+(`ui.js`'s `minsBetween()` — the overview line and History's `minsPart`
+share it; History prints a duration only for a workout that HAS a
+`finishedAt`, a back-logged one shows none). The Train tab's ROOT is a
 neutral bento hub (`renderHub`): a hero tile into the merged start flow
 (machine or plan — the start screen carries both) plus tiles to Plans,
 Gym (`#gym`) and History; module state `screen`

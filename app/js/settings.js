@@ -275,6 +275,17 @@ const SYNC_ERRORS = {
   'qr-overflow': 'This code is too long for a QR — copy the text instead.',
 };
 
+// `root` is the shared #view, and a sync answer can take as long as the
+// server likes (no fetch timeout). One that lands after the user moved on
+// must not re-render: it painted Settings over the Train tab, under a
+// tabbar still marking Train — a same-hash tap could not even repair it.
+// Settings is only ever shown at #settings (app.js); no `location` = tests.
+const settingsShown = () => typeof location === 'undefined' || location.hash === '#settings';
+function refreshSettings(root) {
+  if (!settingsShown()) return false;
+  renderSettings(root);
+  return true;
+}
 const syncErrorText = (err, prefix) => SYNC_ERRORS[err?.message] ?? `${prefix}: ${err?.message}`;
 
 // "seen 2 h ago" from the server's lastSeenAt — absent for a token that
@@ -344,13 +355,20 @@ async function refreshBackupCheck(gid) {
 // The code plus the one warning that has to sit next to it, never a screen
 // away: this string is the account. The unencrypted variant warns about the
 // right thing — there is no key, but the code still opens the account.
-const codeBlock = (code, plain, withQr) => `
-  ${withQr ? `<div class="sync-qr">${(() => {
-    try { return qrSvg(pairUrl(code)); } catch { return ''; }
-  })()}</div>
+// A code too long for the QR (a long server URL) says so: an empty box
+// under "Scan with the other device's camera" was a dead end.
+const qrBlock = (code) => {
+  try {
+    return `<div class="sync-qr">${qrSvg(pairUrl(code))}</div>
   <p class="muted">Scan with the other device's camera — it opens gymii in the
     browser with the code already filled in. Or copy the text below: gymii on an
-    iPhone's Home Screen keeps its own data apart from Safari, so paste it there.</p>` : ''}
+    iPhone's Home Screen keeps its own data apart from Safari, so paste it there.</p>`;
+  } catch {
+    return `<p class="muted">${SYNC_ERRORS['qr-overflow']}</p>`;
+  }
+};
+const codeBlock = (code, plain, withQr) => `
+  ${withQr ? qrBlock(code) : ''}
   <code id="sync-code-out" class="synccode">${esc(code)}</code>
   <button id="sync-copy" class="btn">Copy sync code</button>
   <div class="notice">${plain
@@ -826,7 +844,10 @@ function renderSettingsView(root) {
     try {
       const kind = importData(JSON.parse(await file.text()));
       applyTheme(getSettings()); // a backup carries its device settings, theme included
-      msg.textContent = kind === 'backup' ? 'Backup imported.'
+      // the fields still showed the OLD rest/step/sets, and a stepper steps
+      // from what it shows: one tap wrote the old value ± 1 over the import
+      if (!refreshSettings(root)) return;
+      root.querySelector('#data-msg').textContent = kind === 'backup' ? 'Backup imported.'
         : kind === 'workout-plan' ? 'Workout plan imported — find it on the Train tab.'
           : 'Gym template imported.';
     } catch (err) {
@@ -866,7 +887,7 @@ function renderSettingsView(root) {
         plain: !e2eAvailable(),
       });
       codeOnce = code; // the code block only exists after the re-render
-      renderSettings(root);
+      if (!refreshSettings(root)) return;
       root.querySelector('#sync-msg').textContent = `Sync is on. ${syncResultText(sync)}`;
       // the card just grew a code the user has to read before leaving
       keepInView(root, '#sync-code-out');
@@ -894,7 +915,7 @@ function renderSettingsView(root) {
       // before anything else: the one copy of what "replace" gives up
       if (mode === 'replace') download('gymii-backup.json', exportBackup());
       const { sync, shared } = await pairWithCode(gid, raw, { mode });
-      renderSettings(root); // "separate": the synced gym is the active one now
+      if (!refreshSettings(root)) return; // "separate": the synced gym is the active one now
       // paired but not synced (offline right after the check): the synced
       // records are still on their way, and the message must not say otherwise
       const done = sync.status === 'synced';
@@ -969,7 +990,7 @@ function renderSettingsView(root) {
     nowBtn.disabled = true; // one round trip at a time
     nowBtn.textContent = 'Syncing…';
     const r = await syncNow(gid);
-    renderSettings(root); // last-sync time and lastError have moved
+    if (!refreshSettings(root)) return; // last-sync time and lastError have moved
     root.querySelector('#sync-msg').textContent = syncResultText(r);
   });
 
@@ -978,7 +999,7 @@ function renderSettingsView(root) {
     serverUpdateBtn.disabled = true;
     try {
       const { sync } = await updateSyncServer(gid, root.querySelector('#sync-server-edit').value);
-      renderSettings(root);
+      if (!refreshSettings(root)) return;
       root.querySelector('#sync-msg').textContent = `Server updated. ${syncResultText(sync)}`;
     } catch (err) {
       serverUpdateBtn.disabled = false;
@@ -1027,7 +1048,7 @@ function renderSettingsView(root) {
       const { code } = await mintPairingCode(gid, `Paired ${fmtDate(Date.now())}`);
       codeOnce = code;
       codeOnceQr = true;
-      renderSettings(root);
+      if (!refreshSettings(root)) return;
       root.querySelector('#sync-msg').textContent = 'Scan the QR with the other device, or copy the code.';
       keepInView(root, '#sync-code-out');
     } catch (err) {
@@ -1116,7 +1137,7 @@ function renderSettingsView(root) {
         btn.disabled = true;
         try {
           const { sync } = await adoptRemoteGym(gid, blobId, pass);
-          renderSettings(root); // the adopted gym is active now
+          if (!refreshSettings(root)) return; // the adopted gym is active now
           root.querySelector('#sync-msg').textContent = `Gym added. ${syncResultText(sync)}`;
         } catch (err) {
           btn.disabled = false;

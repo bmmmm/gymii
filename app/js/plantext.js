@@ -3,9 +3,10 @@
 // store.js imports planFromImport back for importData — a cycle that only
 // ever crosses at call time (neither module calls the other while loading).
 import {
-  bindOrCreateMachine, convertDistance, convertWeight, distUnit, getLayout, getPlans,
+  bindOrCreateMachine, convertDistance, convertWeight, defaultDistance, distUnit, getLayout, getPlans,
   getSettings, M_PER_MI, newEntry, newLayout, numFields, saveLayout, uid,
 } from './store.js';
+import { sameSeries } from './stats.js'; // stats.js imports nothing: no cycle
 
 // A plan arrives as LINES, not as a form — "Leg press 3x10 80", "#7 Chest
 // press 3x8-12 40kg", "Treadmill 20min". Reading them is what makes a plan
@@ -30,7 +31,10 @@ const DISTANCE = /(\d+(?:[.,]\d+)?)\s*(km|mi|miles?|m)\b/i;
 // a cardio line's level — the machine's resistance step: "L5", "level 5",
 // "lvl 5", a whole number
 const LEVEL = /\b(?:level|lvl|l)\s*(\d+)\b/i;
-const MARKED_NUM = /^(?:(?:nr|no)\.?\s*)?(?:#\s*(\d{1,3})|(\d{1,3})\s*[.)])\s*/i;
+// A "#" marks a num of any length — machine numbers have no upper bound,
+// and "#1000 Leg press" used to bind to #100 with the name "0 Leg press".
+// The bare "7." / "7)" form stays at three digits: "2024. Leg press" is no num.
+const MARKED_NUM = /^(?:(?:nr|no)\.?\s*)?(?:#\s*(\d+)|(\d{1,3})\s*[.)])\s*/i;
 
 const num = (raw) => parseFloat(String(raw).replace(',', '.'));
 
@@ -114,7 +118,10 @@ export function parsePlanLine(line, settings = getSettings()) {
   }
 
   // strip the punctuation that separated the terms we just cut out
-  let name = rest.replace(/[\s,;:@×*x-]+$/i, '').replace(/^[\s,;:@-]+/, '')
+  // …an "x" only as a token of its own ("Leg press x" left over from
+  // "Leg press x 3x10"): as a plain trailing character it cost "Smith Max",
+  // "Box" and "Matrix" their last letter
+  let name = rest.replace(/(?:\s+x(?=[\s,;:@×*-]|$)|[\s,;:@×*-])+$/i, '').replace(/^[\s,;:@-]+/, '')
     .replace(/\s+/g, ' ').trim();
   // "#2 Dumbbells: Biceps curls" names a movement AT a machine. Only a
   // MARKED num unlocks this reading — otherwise "Day A: Leg press" would
@@ -173,7 +180,7 @@ function normalizeTarget(raw, cardio) {
     // (a note's or an LLM's 0, junk) is none — absent, never 0
     const level = Number.isFinite(raw.level) ? Math.round(raw.level) : 0;
     return raw.distance != null || raw.seconds != null
-      ? { distance: pos(raw.distance, 1000), seconds: int(raw.seconds, 0, 600), ...(level >= 1 ? { level } : {}) }
+      ? { distance: pos(raw.distance, defaultDistance(getSettings())), seconds: int(raw.seconds, 0, 600), ...(level >= 1 ? { level } : {}) }
       : null;
   }
   return raw.sets != null || raw.reps != null || raw.weight != null
@@ -245,7 +252,9 @@ export function planToText(items, layout, settings = getSettings()) {
     if (t.distance != null) {
       const dist = t.distance ? ` ${t.distance}${du}` : '';
       const time = t.seconds
-        ? ` ${t.seconds % 60 ? `${t.seconds}s` : `${t.seconds / 60}min`}` : '';
+        // "sec", never a bare "s": the parser reads no "750s" (a name may
+        // end in one — "Curls 21s"), so such a time came back as 0
+        ? ` ${t.seconds % 60 ? `${t.seconds}sec` : `${t.seconds / 60}min`}` : '';
       // the level only next to a distance or time: alone it would read
       // back as part of the name
       const level = (dist || time) && t.level ? ` L${t.level}` : '';
@@ -273,6 +282,7 @@ export function planFromText(text, name = '', settings = getSettings()) {
 // floor); lines with no findable machine are reported, not invented, so
 // nothing lands in the layout that the note didn't actually name.
 // Returns { workout, skipped } and persists ONLY the layout, not the workout.
+const MAX_BACKLOG_SETS = 50;
 export function workoutFromText(text, startedAt, settings = getSettings()) {
   const raw = parsePlanText(text, settings);
   if (!raw.length) throw new Error('No exercises found — one per line, e.g. "#14 Leg press 3x10 80"');
@@ -290,14 +300,24 @@ export function workoutFromText(text, startedAt, settings = getSettings()) {
     if (!machine) { skipped.push(item.name); return; }
     const t = resolved.target;
     const sets = [];
-    if (t?.distance != null) {
-      sets.push({ distance: t.distance, seconds: t.seconds });
+    // The set takes the MACHINE's shape, not the line's: "#4 Treadmill" and
+    // "#4 Treadmill 3x10" at a cardio machine stored strength sets in a
+    // cardio entry (the editor then showed "undefined" for the distance).
+    if (machine.cardio) {
+      sets.push({ distance: t?.distance ?? 0, seconds: t?.seconds ?? 0 });
     } else {
-      const count = t?.sets ?? 1;
+      // a typo like "100000x10" must not build a hundred thousand sets
+      const count = t?.distance != null ? 1 : Math.min(t?.sets ?? 1, MAX_BACKLOG_SETS);
       for (let i = 0; i < count; i++) sets.push({ reps: t?.reps ?? 10, weight: t?.weight ?? 0 });
     }
-    entries.push(newEntry(machine, resolved.exercise, sets,
-      machine.grips?.includes(item.grip) ? item.grip : null));
+    const grip = machine.grips?.includes(item.grip) ? item.grip : null;
+    // a second line for the same series joins the first one's entry: two
+    // entries of one series in a workout hide the later one from the charts
+    // (stats.js reads the first) — the editor's "+ Machine" refuses it too
+    const twin = entries.find((e) => sameSeries(e,
+      { machineId: machine.id, exercise: resolved.exercise, grip }));
+    if (twin) twin.sets.push(...sets);
+    else entries.push(newEntry(machine, resolved.exercise, sets, grip));
   });
   if (!entries.length) {
     throw new Error('No line named a machine gymii knows — put a #number in front of one');
@@ -321,6 +341,9 @@ export function workoutFromText(text, startedAt, settings = getSettings()) {
 export function planFromImport(data) {
   if (!Array.isArray(data.items) || !data.items.length) throw new Error('Plan has no items');
   const items = planItemsFrom(data.items, getLayout());
+  // again AFTER the filter: `items: [{}]` passed the check above and saved
+  // a plan with no items, which the builder itself refuses
+  if (!items.length) throw new Error('Plan has no items');
   const days = Array.isArray(data.days)
     ? [...new Set(data.days.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))]
       .sort((a, b) => a - b)

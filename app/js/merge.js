@@ -70,17 +70,54 @@ export function mergePlans(local, remote, localTomb = [], remoteTomb = []) {
 // via the layout-level `updatedAt`.
 const LAYOUT_STRUCTURAL = ['v', 'name', 'grid', 'meta', 'outline', 'updatedAt'];
 
+// Two devices that each add a machine offline both take "one past the
+// highest" (store.js nextNum) — two ids, one number, and a number is how a
+// machine is found (the picker, a plan's "#14"): the second one could never
+// be reached again. Identity stays the id, so nothing is fused and nothing
+// is lost: the smaller id keeps the number, every other twin moves past the
+// highest number in use. Everything here is a function of the merged set
+// alone — ids compared as plain strings (never by locale), the new stamp
+// derived from the old one (never from a clock) — so any device that meets
+// the same twins writes the same record, and the result is one stamp newer
+// than the stale copy it has to beat on the other side.
+function renumberTwins(machines) {
+  const byNum = new Map();
+  machines.forEach((m) => {
+    if (!Number.isFinite(m.num)) return;
+    if (!byNum.has(m.num)) byNum.set(m.num, []);
+    byNum.get(m.num).push(m);
+  });
+  const byIdAsc = (a, b) => (a.id < b.id ? -1 : 1);
+  const losers = [];
+  byNum.forEach((twins) => {
+    if (twins.length > 1) losers.push(...twins.sort(byIdAsc).slice(1));
+  });
+  if (!losers.length) return machines;
+  let next = Math.max(...byNum.keys());
+  const moved = new Map(losers.sort(byIdAsc).map((m) => {
+    next += 1;
+    return [m.id, { ...m, num: next, updatedAt: stamp(m) + 1 }];
+  }));
+  return machines.map((m) => moved.get(m.id) ?? m);
+}
+
 export function mergeLayout(local, remote, localTomb = {}, remoteTomb = {}) {
   const machines = mergeById(local.machines ?? [], remote.machines ?? [],
     localTomb.machines ?? [], remoteTomb.machines ?? []);
   const shapes = mergeById(local.shapes ?? [], remote.shapes ?? [],
     localTomb.shapes ?? [], remoteTomb.shapes ?? []);
-  const base = stamp(remote) > stamp(local) ? remote : local;
+  // A side without a grid has no layout at all (a freshly paired or adopted
+  // gym), so the other side's frame is the only one there is — stamps or
+  // not. On a tie of two UNSTAMPED layouts (made before the sync groundwork)
+  // the empty local side used to win: the device never got a floor plan and
+  // pushed `gym: null` over the server's copy on every sync.
+  const base = stamp(remote) > stamp(local) || (!local.grid && remote.grid) ? remote : local;
   const merged = {};
   LAYOUT_STRUCTURAL.forEach((f) => { if (f in base) merged[f] = base[f]; });
-  merged.machines = machines.items;
+  merged.machines = renumberTwins(machines.items);
   merged.shapes = shapes.items;
   const changed = machines.changed || shapes.changed
+    || merged.machines !== machines.items
     || (base === remote && LAYOUT_STRUCTURAL.some(
       (f) => JSON.stringify(local[f]) !== JSON.stringify(remote[f])));
   return {

@@ -1389,4 +1389,42 @@ try {
   sync.initAmbientSync({ editDebounceMs: 0 });
 }
 
+// --- 24. one debounce per gym ---
+// A single timer: an edit in gym B cancelled gym A's pending push, and A
+// stayed dirty until it was the active gym again (every other trigger syncs
+// the active gym only).
+{
+  await sync.ambientSettled();
+  devices.T = new Map();
+  useDevice('T');
+  seedRegistry();
+  const cfg = (id) => store.saveSyncConfig(id, {
+    v: 1, server: 'http://sync.local', token: 't', remoteId: id, plain: true, rev: 0, lastSyncAt: null, lastError: null,
+  });
+  cfg(gid);
+  const gidB = store.createGym('Second'); // becomes the active gym
+  cfg(gidB);
+  srv = fakeServer({ mode: 'offline' }); // every run is logged, nothing is merged
+  sync.initAmbientSync({ editDebounceMs: 20 });
+  store.setActiveGym(gid);
+  store.savePlan({ id: 'in-a', name: 'Edited in A', items: [] });
+  store.setActiveGym(gidB);
+  store.savePlan({ id: 'in-b', name: 'Edited in B', items: [] });
+  await new Promise((r) => { setTimeout(r, 60); });
+  await sync.ambientSettled();
+  const asked = (id) => srv.log.some((r) => r.url.endsWith(`/v1/gyms/${id}`));
+  assert.ok(asked(gidB), '24: the gym edited last syncs');
+  assert.ok(asked(gid), '24: and the edit in the other gym kept its own push');
+  // the finish push covers ITS gym's pending edits, never another gym's
+  srv.log.length = 0;
+  store.setActiveGym(gid);
+  store.savePlan({ id: 'in-a2', name: 'Again in A', items: [] });
+  store.setActiveGym(gidB);
+  await sync.ambientFinished();
+  await new Promise((r) => { setTimeout(r, 60); });
+  await sync.ambientSettled();
+  assert.ok(asked(gid), '24: finishing a workout in B leaves A\'s push pending');
+  sync.initAmbientSync({ editDebounceMs: 0 });
+}
+
 console.log('sync client: all assertions passed');

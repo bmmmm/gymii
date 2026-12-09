@@ -1,7 +1,7 @@
 import {
   getLayout, saveLayout, getSettings, saveSettings, getActive, saveActive, finishWorkout,
   getWorkouts, getPlans, savePlan, uid,
-  usageByMachine, layoutMuscles, distUnit, newLayout, addMachine, nextNum,
+  usageByMachine, layoutMuscles, distUnit, defaultDistance, newLayout, addMachine, nextNum,
   ensureMachine, addMachineVariant, bindItemTo, machineTrainedWhole, newEntry, nameChipsFor, skipPlanDay, machineBrand,
   newestStampedSet, setAssistGoal, COMMON_GRIPS,
   switchMachine, rateLastSet, usageByMuscle, MUSCLE_GROUPS, setGoalFor, setTargetSets, lastEntryIn, lastGripIn,
@@ -17,7 +17,7 @@ import {
   esc, fmtDuration, workoutTotals, setStr, twoTapConfirm, stepperField, plural, machineChain,
   minsBetween,
   primeAudio, playTimerSound, keepInView, parseDuration, parseDistance, hintHtml, fieldValue,
-  variantStr, entryKind, machineIcon, minimalToggleHtml, wireMinimalToggle,
+  variantStr, entryKind, machineIcon, minimalToggleHtml, wireMinimalToggle, labelOf,
 } from './ui.js';
 import { ensurePersisted } from './persist.js';
 import { loadDemoData } from './demo.js';
@@ -924,7 +924,9 @@ function machinePicker(container, layout, onPick, { actionLabel = 'Open', active
   const errIdle = err.textContent;
 
   const go = () => {
-    const num = Math.round(parseFloat(input.value));
+    // fieldValue: a focused number field is armed — empty while it still
+    // shows its number — and iOS does not blur it before the button's click
+    const num = Math.round(parseFloat(fieldValue(input)));
     if (!num || num < 1) return;
     const machine = findMachineByNum(layout, num);
     if (!machine) {
@@ -1047,10 +1049,19 @@ function showMapOverlay(layout, machine) {
 const entryFor = (active, machineId, exercise = null, grip = null) =>
   active.entries.find((e) => sameSeries(e, { machineId, exercise, grip }));
 // a slot without a grip is a wildcard: it counts every grip
-const slotEntries = (active, slot) =>
-  active.entries.filter((e) => e.machineId === slot.machineId
-    && (!slot.exercise || (e.exercise ?? null) === slot.exercise)
-    && (slot.grip == null || (e.grip ?? null) === slot.grip));
+const slotCovers = (slot, e) => e.machineId === slot.machineId
+  && (!slot.exercise || (e.exercise ?? null) === slot.exercise)
+  && (slot.grip == null || (e.grip ?? null) === slot.grip);
+// …except what a NARROWER sibling counts already. ensureSlot grows a
+// gripless slot next to "Rope" and "V-bar" the moment "no grip" is picked
+// there, and it used to count both siblings' sets: "✓ done" above "No sets
+// logged yet", and every set twice in the target tally. Each entry belongs
+// to the narrowest slot that covers it; a wildcard without such a sibling
+// still counts everything.
+const slotEntries = (active, slot) => {
+  const narrower = slot.machineId ? active.plan.filter((p) => broaderThan(slot, p)) : [];
+  return active.entries.filter((e) => slotCovers(slot, e) && !narrower.some((p) => slotCovers(p, e)));
+};
 // Twins — bound slots with the same triple ("#14 Leg press 3x10 80" plus
 // "#14 Leg press 3x6 100") — see the same entries, so each set has to
 // belong to ONE of them: the slot on screen when it was logged, which
@@ -1093,8 +1104,14 @@ function twinShare(active, slot, layout, s) {
 // mid-workout, and the slot shape is pinned by the tests. null when the
 // slot is unbound, its machine is gone, or the machine is cardio (a bout is
 // one set, never a tally).
-const slotGoal = (slot, layout, s) => slot.target?.sets
-  || setGoalFor((layout?.machines ?? []).find((m) => m.id === slot.machineId), slot.exercise ?? null, s);
+// The machine is asked FIRST: a strength target left on a slot whose machine
+// is cardio by now (retyped after planning, a hand-written plan file) used
+// to count a treadmill bout as "set 1/3".
+const slotGoal = (slot, layout, s) => {
+  const machine = (layout?.machines ?? []).find((m) => m.id === slot.machineId);
+  if (machine?.cardio) return null;
+  return slot.target?.sets || setGoalFor(machine, slot.exercise ?? null, s);
+};
 // A target that names a load or a bout — what the log head, the prefill
 // and a twin's overview row can show; a sets-only {sets} is a goal, not one
 const fullTarget = (t) => !!t && (t.reps != null || t.distance != null);
@@ -1118,7 +1135,7 @@ const slotLive = (layout, slot) =>
 // slots have one each), so total 0 = cardio or unbound slots only.
 function targetTally(active, layout, s) {
   const goals = active.plan
-    .map((p) => [p, slotLive(layout, p) ? slotGoal(p, layout, s) : null])
+    .map((p) => [p, slotLive(layout, p) && !idleWildcard(active, p, layout, s) ? slotGoal(p, layout, s) : null])
     .filter(([, goal]) => goal);
   return {
     total: goals.reduce((n, [, goal]) => n + goal, 0),
@@ -1245,8 +1262,8 @@ function renderOverview(root, layout, active, message = '') {
         <span class="plan-status">assign</span>
       </button>`;
     }
-    const num = machine?.num ?? entries[0].num;
-    const label = machine?.label ?? entries[0].label;
+    const num = machine?.num ?? entries[0].num ?? '?';
+    const label = machine?.label ?? labelOf(entries[0]);
     const slotSets = twinShare(active, slot, layout, s);
     const done = slotDone(active, slot, layout, s);
     const goal = slotGoal(slot, layout, s);
@@ -1506,7 +1523,8 @@ function renderBind(root, layout, active) {
   };
 
   root.querySelector('#bind-go').addEventListener('click', () => {
-    const wanted = Math.round(parseFloat(root.querySelector('#bind-num').value) || 0);
+    // fieldValue: the prefilled number is armed (empty) once focused
+    const wanted = Math.round(parseFloat(fieldValue(root.querySelector('#bind-num'))) || 0);
     if (wanted < 1) return;
     // an unknown number creates the machine under the item's own name,
     // inheriting the target's type — see bindOrCreateMachine; the layout
@@ -1556,7 +1574,17 @@ function nextOpenSlot(active, layout, s, afterId, afterExercise = null, afterGri
 // opened, never logged), not a stop the plan owes you. "Next", "Busy?" and
 // "Closer:" all skip it — one predicate, so the three never disagree.
 function idleFree(active, slot, layout, s) {
-  return !!slot.free && twinShare(active, slot, layout, s) === 0;
+  return (!!slot.free && twinShare(active, slot, layout, s) === 0) || idleWildcard(active, slot, layout, s);
+}
+
+// The same for a wildcard slot next to narrower siblings (ensureSlot grew it
+// when "no grip" was merely looked at): its siblings' sets are theirs, so
+// with no set of its own it would stay open for good — a stop nobody
+// planned, and a goal the tally could never reach. A slot with a TARGET is
+// a plan's own line and stays owed.
+function idleWildcard(active, slot, layout, s) {
+  return !!slot.machineId && !slot.target && active.plan.some((p) => broaderThan(slot, p))
+    && twinShare(active, slot, layout, s) === 0;
 }
 
 // The plan index the logging screen is at: the exact (machine, exercise,
@@ -1676,7 +1704,8 @@ const targetStr = (t, type, s) => (type === 'cardio'
     ? `${t.sets} × ${t.reps}${t.weight ? ` @ BW+${t.weight} ${s.unit}` : ''}`
     : type === 'assisted'
       ? `${t.sets} × ${t.reps}${t.weight ? ` @ −${t.weight} ${s.unit}` : ' unassisted'}`
-      : `${t.sets} × ${t.reps} @ ${t.weight} ${s.unit}`);
+      // a target from a file may name no weight: "@ undefined kg" otherwise
+      : `${t.sets} × ${t.reps}${t.weight != null ? ` @ ${t.weight} ${s.unit}` : ''}`);
 
 // One logged (or about-to-be-logged) set in words, by the entry's type —
 // the set list, the log button and "Next:" on the rest screen. Assisted
@@ -2519,7 +2548,7 @@ function renderLog(root, layout, active, reveal = null, message = '') {
 // precedence matrix is pure logic and pinning it through the stub DOM would
 // only test the renderer.
 export function nextSetDefaults(entry, last, type, s, target = null) {
-  const base = type === 'cardio' ? { distance: s.unit === 'kg' ? 1000 : 0.5, seconds: 600 }
+  const base = type === 'cardio' ? { distance: defaultDistance(s), seconds: 600 }
     : type === 'bodyweight' ? { reps: 10, weight: 0 } : { reps: 10, weight: 20 };
   // a copy with every field present — a stored set may lack one (`at` and
   // even `weight` are optional), and "undefined kg × 8" is no prefill
@@ -2530,7 +2559,18 @@ export function nextSetDefaults(entry, last, type, s, target = null) {
       ...(st.level >= 1 ? { level: Math.round(st.level) } : {}) }
     : { reps: st.reps ?? 10, weight: st.weight ?? 0 });
   if (entry.sets.length) return from(entry.sets[entry.sets.length - 1]);
-  if (target) return from(target);
+  if (target) {
+    // "Treadmill 20min" is stored as { distance: 0, seconds: 1200 }: the
+    // half the plan did not name is no goal of 0 — it falls back to last
+    // time, else the base, instead of offering "0 m · 20:00" to log
+    if (type !== 'cardio') return from(target);
+    const prev = last?.sets?.[0] ?? {};
+    return from({
+      ...target,
+      distance: target.distance || prev.distance || undefined,
+      seconds: target.seconds || prev.seconds || undefined,
+    });
+  }
   if (last?.sets?.length) return from(last.sets[0]);
   return base;
 }

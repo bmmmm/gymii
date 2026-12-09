@@ -907,6 +907,35 @@ const chipTap = (value) => ({ target: { closest: () => ({ dataset: { value } }) 
     'later chip taps do not write the already-saved text over a rename that synced in');
 }
 
+// --- the gym's own text fields stage too: location and layout name ---
+// They committed on `change` alone, so a brand chip tapped mid-word (iOS: no
+// blur) re-rendered the card with the old values and the typed text was gone.
+{
+  const { root, props } = gymWithProps([], { city: 'Bonn' });
+  const type = (sel, v) => {
+    props.querySelector(sel).value = v;
+    last(props.querySelector(sel), 'input')();
+  };
+  type('#gym-city', ' Köln ');
+  type('#gym-address', 'Domplatz 1');
+  type('#gym-name', '  ');
+  last(props.querySelector('#gym-brands'), 'click')(chipTap('Technogym')); // no blur, so no `change` yet
+  let g = store.getLayout();
+  assert.deepEqual([g.meta.city, g.meta.address, g.name], ['Köln', 'Domplatz 1', 'My gym'],
+    'the chip\'s save writes the waiting fields as their own `change` would');
+  assert.ok(/id="gym-city" type="text"\s+value=" Köln "/.test(props.innerHTML)
+    && props.innerHTML.includes('value="Domplatz 1"'), 'and the re-rendered card still shows what was typed');
+  assert.ok(props.innerHTML.includes('K%C3%B6ln') || props.innerHTML.includes('Köln'), 'the map link follows');
+  // the blur comes later and writes the same text again: no second undo step
+  ['#gym-city', '#gym-address', '#gym-name'].forEach((sel) => last(props.querySelector(sel), 'change')());
+  assert.equal(props.querySelector('#gym-name').value, 'My gym', 'the blur shows the fallback name');
+  root.querySelector('#undo').listeners.click[0]();
+  g = store.getLayout();
+  assert.deepEqual([g.meta.city, g.meta.address ?? '', g.name], ['Bonn', '', 'Card test'], 'one undo takes it all back');
+  assert.equal(root.querySelector('#undo').disabled, true);
+  assert.ok(/id="gym-city" type="text"\s+value="Bonn"/.test(props.innerHTML), 'and the fields show the stored values again');
+}
+
 // --- a save that takes in another writer's change re-renders the open card ---
 // A text field's `change` saves without re-rendering, so the grip a sync
 // brought onto the open machine stayed off its card until the next chip tap.
@@ -1104,6 +1133,38 @@ const openWithSyncedGrip = () => {
   const el = { value: '5' };
   last(empty.props.querySelector('#floor-w'), 'change')({ target: el });
   assert.equal(el.value, 20, 'an empty floor still keeps its minimum of 20');
+}
+
+// --- a "−" on the floor size never makes the floor LARGER ---
+// A door sits centred on its wall, so half of it lies past the edge by
+// design: read by its box, an entrance on the bottom wall of a 40-deep floor
+// "reached to 41", and asking for 35 stored 41.
+{
+  const g = store.newLayout('Wall pieces');
+  g.shapes.push(
+    { id: 'door-b', kind: 'fixture', fixture: 'entrance', x: 10, y: 39.4, w: 6, h: 1.2 },
+    { id: 'door-r', kind: 'fixture', fixture: 'door', x: 59.4, y: 10, w: 1.2, h: 6 });
+  // a hand-written template's machine without a position: no NaN floor
+  g.machines.push({ id: 'nowhere', num: 9, label: 'Row', settingsFields: [] });
+  store.saveLayout(g);
+  const root = fakeRoot();
+  root.querySelector('#undo').disabled = true;
+  const props = root.querySelector('#props');
+  const cache = new Map();
+  props.querySelector = (sel) => {
+    if (!cache.has(sel)) cache.set(sel, stubEl());
+    return cache.get(sel);
+  };
+  renderGym(root);
+  openMap(root);
+  const change = (sel, value) => {
+    const el = { value };
+    last(props.querySelector(sel), 'change')({ target: el });
+    return el.value;
+  };
+  assert.equal(change('#floor-h', '35'), 40, 'the bottom-wall entrance holds the floor at 40, not 41');
+  assert.equal(change('#floor-w', '55'), 60, 'and the right-wall door at 60, not 61');
+  assert.deepEqual(store.getLayout().grid, { w: 60, h: 40 }, 'nothing grew, nothing turned NaN');
 }
 
 // --- the template browser: wired once, the manifest fetched once per open ---

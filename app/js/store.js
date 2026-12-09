@@ -126,30 +126,49 @@ function migrateProfileEra() {
       localStorage.removeItem(scopedKey(id, 'gym'));
     });
   } catch { /* unreadable registry: it lands below and read() self-heals */ }
-  localStorage.setItem(KEYS.gyms, raw);
+  // Only ever INTO an empty slot. A tab still running a profile-era build
+  // finds no gymii.profiles and mints a fresh one-gym registry there — taken
+  // over, that replaced the live registry and orphaned every real gym.
+  if (localStorage.getItem(KEYS.gyms) == null) localStorage.setItem(KEYS.gyms, raw);
   localStorage.removeItem('gymii.profiles');
 }
+
+// The pre-profile move, one part at a time (copy, then drop the old key —
+// a full storage has no room for both copies of everything). What makes it
+// replayable is the id: it is written down BEFORE the first part moves, so
+// a start after a refused write (quota) carries on under the same gym.
+// With a fresh id per attempt, the parts already moved stayed behind under
+// a gym no registry listed — the layout or the whole history gone, an empty
+// "My gym" in their place.
+const MIGRATING_KEY = 'gymii.migrating';
+const LEGACY_PARTS = [['gym', 'layout'], ['workouts', 'workouts'], ['active', 'active']];
+const migratingId = () => {
+  const id = localStorage.getItem(MIGRATING_KEY);
+  return id && /^[a-z0-9]{1,32}$/.test(id) ? id : null;
+};
 
 function ensureGyms() {
   migrateProfileEra();
   let gyms = read(KEYS.gyms, null);
   if (gyms) return gyms;
-  const id = uid();
-  let name = 'My gym';
-  const legacyLayout = localStorage.getItem('gymii.gym');
-  if (legacyLayout) {
-    try { name = JSON.parse(legacyLayout).name || name; } catch { /* keep default */ }
-  }
+  const resumed = migratingId();
+  const id = resumed ?? uid();
   // pre-profile top-level keys; the one called 'gym' back then is the layout
-  [['gym', 'layout'], ['workouts', 'workouts'], ['active', 'active']].forEach(([from, to]) => {
-    const raw = localStorage.getItem(`gymii.${from}`);
-    if (raw != null) {
-      localStorage.setItem(scopedKey(id, to), raw);
-      localStorage.removeItem(`gymii.${from}`);
-    }
+  const legacy = LEGACY_PARTS.filter(([from]) => localStorage.getItem(`gymii.${from}`) != null);
+  if (legacy.length && !resumed) localStorage.setItem(MIGRATING_KEY, id);
+  legacy.forEach(([from, to]) => {
+    localStorage.setItem(scopedKey(id, to), localStorage.getItem(`gymii.${from}`));
+    localStorage.removeItem(`gymii.${from}`);
   });
+  // read where it lives NOW: on a replay the legacy key is long gone
+  let name = 'My gym';
+  const layout = localStorage.getItem(scopedKey(id, 'layout'));
+  if (layout) {
+    try { name = JSON.parse(layout).name || name; } catch { /* keep default */ }
+  }
   gyms = { v: 1, list: [{ id, name }], activeId: id };
   write(KEYS.gyms, gyms);
+  localStorage.removeItem(MIGRATING_KEY); // the registry is the commit signal
   return gyms;
 }
 
@@ -230,18 +249,25 @@ export function deleteGym(id) {
     if (gyms.activeId === id) gyms.activeId = gyms.list[0].id;
     write(KEYS.gyms, gyms);
   }
-  // The server blob must go too (M2) — queue it BEFORE the sweep below
-  // wipes the sync config this entry is built from. Deletion does not
-  // propagate to other devices (documented: a paired device that still
-  // wants the gym re-pushes it); this is server hygiene, not consensus.
+  // The server blob must go too (M2) — READ the sync config before the
+  // sweep wipes it, queue the delete after. Deletion does not propagate to
+  // other devices (documented: a paired device that still wants the gym
+  // re-pushes it); this is server hygiene, not consensus.
+  // The sweep comes first because removeItem cannot fail and the queue
+  // write can: a refused write (a full origin is exactly when a gym gets
+  // deleted) used to leave the gym's workouts and its sync passphrase behind
+  // under keys nothing lists any more — not even clearAll.
   const syncCfg = getSyncConfig(id);
-  if (syncCfg?.server) {
-    savePendingDeletes([...getPendingDeletes(), {
-      server: syncCfg.server, token: syncCfg.token, remoteId: syncCfg.remoteId ?? id, tries: 0,
-    }]);
-  }
   GYM_PARTS.forEach((part) => localStorage.removeItem(scopedKey(id, part)));
-  touched();
+  try {
+    if (syncCfg?.server) {
+      savePendingDeletes([...getPendingDeletes(), {
+        server: syncCfg.server, token: syncCfg.token, remoteId: syncCfg.remoteId ?? id, tries: 0,
+      }]);
+    }
+  } finally {
+    touched();
+  }
   return true;
 }
 
@@ -781,10 +807,16 @@ export function savePlans(list) {
 // stamps `createdAt` the first time it is stored: weekday tracking must
 // not report the Monday before a plan existed as a missed one. Plans from
 // before this (and from backups) carry none and count as always-there.
+// The same goes for a WEEKDAY: `daysAt` is when the plan last gained one,
+// so Monday added on a Thursday is not this week's missed Monday. One stamp
+// for the whole list — only the most recent due day is ever judged.
 export function savePlan(plan) {
   const list = getPlans();
   const idx = list.findIndex((p) => p.id === plan.id);
   plan.updatedAt = Date.now(); // every save, unlike createdAt's first-write-only
+  if (idx !== -1 && (plan.days ?? []).some((d) => !(list[idx].days ?? []).includes(d))) {
+    plan.daysAt = plan.updatedAt;
+  }
   if (idx === -1) list.push({ createdAt: Date.now(), ...plan });
   else list[idx] = plan;
   savePlans(list);
@@ -978,6 +1010,10 @@ export function getSettings() {
 
 // Distances pair with the weight unit: meters in metric, miles in imperial.
 export const distUnit = (settings) => (settings.unit === 'kg' ? 'm' : 'mi');
+// The distance a cardio bout starts from when nothing says otherwise — in
+// the display unit, like every stored distance: 1000 m, or half a mile. One
+// place: a bare 1000 in imperial is a thousand miles.
+export const defaultDistance = (settings) => (settings.unit === 'kg' ? 1000 : 0.5);
 
 const LB_PER_KG = 2.2046226218;
 export const M_PER_MI = 1609.344;
@@ -1349,9 +1385,14 @@ export function numFields(o, keys) {
 // bad `grips`, since a view reads its keys and values straight into markup
 const isNumberMap = (o) => o === undefined || (!!o && typeof o === 'object' && !Array.isArray(o)
   && Object.values(o).every((v) => Number.isFinite(v)));
+// `muscles` and `settingsFields` are checked only when they ARE arrays: a
+// missing or non-array one is healed by getLayout, but a number inside the
+// list reached layoutMuscles' localeCompare and blanked Train and History.
+const stringsIfArray = (a) => !Array.isArray(a) || a.every((x) => typeof x === 'string');
 const isValidMachine = (m) => !!m && isSafeId(m.id) && Number.isFinite(m.num)
   && isPlaced(m) && finiteOrAbsent(m, ['restSeconds', 'targetSets']) && isColor(m.color)
   && isNumberMap(m.exerciseSets)
+  && stringsIfArray(m.muscles) && stringsIfArray(m.settingsFields)
   && (m.exercises === undefined
     || (Array.isArray(m.exercises) && m.exercises.every((x) => typeof x === 'string')))
   && (m.grips === undefined
@@ -1360,9 +1401,18 @@ const isValidMachine = (m) => !!m && isSafeId(m.id) && Number.isFinite(m.num)
     || (Array.isArray(m.secondaryMuscles) && m.secondaryMuscles.every((x) => typeof x === 'string')))
   && (m.assisted === undefined || typeof m.assisted === 'boolean')
   && (m.assistGoal === undefined || ASSIST_GOALS.includes(m.assistGoal));
-const isValidShape = (s) => !!s && isSafeId(s.id) && isPlaced(s) && isColor(s.color);
+// A shape without a `kind` reads as a MACHINE in the editor (that is how it
+// tells the two lists apart) and crashed its card on the first tap.
+const SHAPE_KINDS = ['rect', 'line', 'fixture'];
+const isValidShape = (s) => !!s && isSafeId(s.id) && isPlaced(s) && isColor(s.color)
+  && SHAPE_KINDS.includes(s.kind);
+// The floor is bounded: the map draws one grid line per 5 units, so a
+// crafted `grid.w` of 1e8 froze the Gym screen for good. The editor itself
+// stops at 200; the cap is generous on purpose.
+const MAX_GRID = 1000;
+const isGridSide = (n) => Number.isFinite(n) && n > 0 && n <= MAX_GRID;
 const hasValidFrame = (layout) => !!layout.grid
-  && Number.isFinite(layout.grid.w) && Number.isFinite(layout.grid.h)
+  && isGridSide(layout.grid.w) && isGridSide(layout.grid.h)
   && (layout.outline === undefined || (Array.isArray(layout.outline) && layout.outline.length >= 3
     && layout.outline.every((p) => Number.isFinite(p?.x) && Number.isFinite(p?.y))));
 
@@ -1386,13 +1436,19 @@ function healKind(m) {
   delete healed.assisted;
   return healed;
 }
-const healKinds = (layout) => ({ ...layout, machines: layout.machines.map(healKind) });
+// A file or a peer may leave a machine's label out (isValidMachine does not
+// ask for one), or send one that is no text: every list printed
+// "undefined". It gets the name the editor gives a machine whose label was
+// emptied.
+const healLabel = (m) => (typeof m.label === 'string' ? m : { ...m, label: `Machine ${m.num}` });
+const healKinds = (layout) => ({ ...layout, machines: layout.machines.map(healKind).map(healLabel) });
 
 export function cleanLayout(layout, local = null) {
   if (!layout || typeof layout !== 'object') return null;
   const out = {
     ...layout,
-    machines: (Array.isArray(layout.machines) ? layout.machines : []).filter(isValidMachine).map(healKind),
+    machines: (Array.isArray(layout.machines) ? layout.machines : [])
+      .filter(isValidMachine).map(healKind).map(healLabel),
     shapes: (Array.isArray(layout.shapes) ? layout.shapes : []).filter(isValidShape),
   };
   if (!hasValidFrame(out)) {
@@ -1413,24 +1469,38 @@ export function cleanLayout(layout, local = null) {
 // compare (name, locker, an entry's label/exercise/grip) are strings or
 // dropped — a number there crashed History's localeCompare.
 const stringsOrDrop = (o, keys) => keys.reduce(stringOrDrop, o);
+const isMoment = (v) => Number.isFinite(v) && Math.abs(v) <= 8.64e15; // what a Date can hold
 export function cleanWorkout(w) {
   if (!w || !isSafeId(w.id) || !Array.isArray(w.entries)) return null;
   const out = numFields(w, ['startedAt', 'finishedAt', 'updatedAt']);
-  if (!Number.isFinite(out.startedAt)) return null;
+  // …and a finite number is not yet a moment: 1e300 is no date ("Invalid
+  // Date" on every screen, NaN in every sort key made of a day)
+  if (!isMoment(out.startedAt)) return null;
+  if (!isMoment(out.finishedAt)) delete out.finishedAt;
   const entries = w.entries.map((e) => (e && (e.machineId == null || isSafeId(e.machineId))
     && Array.isArray(e.sets)
     ? {
       ...flagOrDrop(stringsOrDrop(numFields(e, ['num']), ['grip', 'exercise', 'label']), 'assisted'),
-      sets: e.sets.map((st) => numFields(st, [...SET_NUMBERS, 'at', 'rir'])),
+      sets: e.sets.map((st) => {
+        const set = numFields(st, [...SET_NUMBERS, 'at', 'rir']);
+        if (!isMoment(set.at)) delete set.at;
+        return set;
+      }),
     }
     : null));
-  return entries.includes(null) ? null : { ...stringsOrDrop(out, ['name', 'locker']), entries };
+  if (entries.includes(null)) return null;
+  // the route is optional: one that is not a list of objects is dropped, the
+  // workout kept — `visits: 5` blanked History and the Train hub (stats.js)
+  const { visits, ...rest } = stringsOrDrop(out, ['name', 'locker']);
+  const route = Array.isArray(visits) && visits.every((v) => v && typeof v === 'object');
+  return { ...rest, ...(route ? { visits } : {}), entries };
 }
 
 export function cleanPlan(p) {
   if (!p || !isSafeId(p.id) || !Array.isArray(p.items)
     || !p.items.every((it) => it && typeof it === 'object'
-      && (it.machineId == null || isSafeId(it.machineId)))) return null;
+      && (it.machineId == null || isSafeId(it.machineId)))
+    || typeof p.name !== 'string') return null;
   // weekdays as plantext.js's planFromImport keeps them: whole 0–6, once
   // each — a string here was a crash of the Train hub (`p.days.map`)
   const { days, ...rest } = p;
@@ -1438,10 +1508,13 @@ export function cleanPlan(p) {
     ...rest,
     ...(Array.isArray(days)
       ? { days: [...new Set(days.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))] } : {}),
+    // an item is a machine or a name (the plan-item invariant): a numeric
+    // name crashed the workout start, an item with neither rendered
+    // "undefined" in the builder
     items: p.items.map((it) => ({
-      ...stringOrDrop(numFields(it, ['num']), 'grip'),
+      ...stringsOrDrop(numFields(it, ['num']), ['grip', 'name', 'exercise']),
       ...(it.target ? { target: numFields(it.target, ['sets', ...SET_NUMBERS]) } : {}),
-    })),
+    })).filter((it) => it.machineId != null || !!it.name),
   };
 }
 
@@ -1452,6 +1525,12 @@ export function cleanSettings(settings) {
   const out = numFields(settings && typeof settings === 'object' ? settings : {},
     ['restSeconds', 'weightStep', 'defaultSets']);
   if (out.unit !== undefined && out.unit !== 'kg' && out.unit !== 'lbs') delete out.unit;
+  if (out.aiPrompt !== undefined && typeof out.aiPrompt !== 'string') delete out.aiPrompt;
+  // the bounds Settings' own steppers hold — a zero or negative step from a
+  // file went straight into every weight stepper's data-step
+  if (out.weightStep !== undefined && !(out.weightStep > 0)) delete out.weightStep;
+  if (out.restSeconds !== undefined && !(out.restSeconds >= 0)) delete out.restSeconds;
+  if (out.defaultSets !== undefined && !(out.defaultSets >= 1)) delete out.defaultSets;
   return out;
 }
 
@@ -1535,11 +1614,12 @@ export function storedBytes() {
 // outlive its reset).
 export function clearAll() {
   const gyms = read(KEYS.gyms, null);
-  gyms?.list.forEach((g) => GYM_PARTS
+  // …and a gym a refused pre-profile migration left half-moved
+  [...(gyms?.list ?? []), { id: migratingId() }].forEach((g) => g.id && GYM_PARTS
     .forEach((part) => localStorage.removeItem(scopedKey(g.id, part))));
   // the pre-profile top-level keys keep their historical names — 'gymii.gym'
   // held what is now the layout, and does NOT follow the gym→layout rename
-  [KEYS.gyms, 'gymii.profiles', KEYS.settings, PENDING_DELETES_KEY,
+  [KEYS.gyms, 'gymii.profiles', KEYS.settings, PENDING_DELETES_KEY, MIGRATING_KEY,
     'gymii.gym', 'gymii.workouts', 'gymii.active']
     .forEach((k) => localStorage.removeItem(k));
 }

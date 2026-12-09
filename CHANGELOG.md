@@ -5,6 +5,77 @@ the `APP_VERSION` it went out as where it had one (Settings shows the
 installed build). Moved verbatim out of TODO.md on 2026-10-23, which now
 holds open work only.
 
+## 2026-12-09
+
+Shipped 2026-12-09 (`2026-12-09`): a bug hunt across every module, each
+fix pinned in `test/regressions.test.mjs` unless noted.
+**Sync:** a gym deleted while its sync was waiting for the server had its
+blob merged into the gym that was active instead, and the union pushed
+back — the run now ends as `unknown-gym`. A peer's blob with junk
+tombstones or collections (`[null]`, `plans: 5`, `workouts: {}`) no longer
+ends every sync in an error, and a tombstone without a moment deletes
+nothing. A device paired into an unstamped layout finally receives it
+instead of pushing `gym: null` over it. A blob delete queued while
+another was on its way is no longer dropped from the queue.
+**Data:** deleting a gym sweeps its keys before the queue write that can
+be refused (workouts and the sync passphrase used to stay behind, past a
+factory reset); a stale profile-era tab can no longer replace the gym
+registry. Import refuses or repairs what crashed a tab later: non-text
+`muscles`/`settingsFields`, a shape without a kind, a floor beyond
+1000 units, a `visits` that is no list, plan items without a name, a
+plan without one, settings outside their bounds.
+**Plans and back-logging:** names ending in "x" keep it ("Smith Max",
+"Box"); `#1000` is machine 1000, not #100; a cardio time that is not
+whole minutes survives the Text view (printed `750sec`); a plan file
+whose items all fall away is refused; the Assign prompt follows its item
+across ↑/↓ instead of rebinding the neighbour; a machine retyped since
+the plan was saved gets a target of its shape. A back-logged cardio line
+stores a cardio set, two lines for one machine become one entry (the
+second was invisible to the charts), and a typo cannot build millions of
+sets. Due days start at their own midnight where a DST change skips
+00:00 (Santiago, Cairo, Beirut).
+**Train:** the machine-number fields read their value while focused
+(a tap on "Start"/"That's it" did nothing — not test-pinned, needs a real
+focus); a cardio machine never gets a set goal from a stale strength
+target; "Treadmill 20min" no longer offers "0 m · 20:00" to log; no
+"@ undefined kg".
+**Gym:** a "−" on the floor size never makes the floor larger (a door on
+the bottom wall "reached to 41" on a 40-deep floor; pinned in
+gym.test.mjs); a collapsed wall grows back into the floor; a template's
+city is escaped in the library button.
+**History:** a back-logged workout shows no invented "1 min"; a reps
+chart skips workouts logged without reps instead of plotting 0; the
+assisted goal no longer reads "unknown → 6 reps" as a trend.
+**Settings:** a sync answer that arrives after leaving the tab no longer
+paints Settings over the other tab; a file import refreshes the fields
+(the steppers stepped from the old values); a code too long for a QR
+says so.
+
+Follow-up, same build — what the hunt had verified but left open, pinned
+in `test/regressions.test.mjs` unless noted.
+**Sync:** two devices that each added a machine offline both got the
+same number, for good — and a number finds only the first machine. The
+merge now keeps the number on one (the smaller id) and moves the other
+past the highest number in use; nothing is fused, workouts and plans
+follow by id, and every device arrives at the same numbers. An edit in
+one gym no longer cancels another gym's pending push (one debounce per
+gym; pinned in sync.test.mjs).
+**Data:** the migration of a pre-profile install survives a refused
+write: the next start carries on under the same gym instead of leaving
+the layout or the history under a gym nothing lists.
+**Train:** "no grip" picked next to grip slots no longer counts their
+sets ("✓ done" above "No sets logged yet", every set twice in the
+tally), and such a slot without a set of its own is no "Next" stop
+(pinned in train.test.mjs).
+**Gym:** address, postcode, city, country and the layout name keep what
+was typed when a brand chip is tapped mid-word (pinned in gym.test.mjs).
+**Plans:** a weekday added mid-week does not report that week's earlier
+day as missed (`daysAt`); a pasted cardio target without a distance is
+half a mile in imperial, not 1000.
+**Cosmetics:** a machine or a workout entry without a label is named
+"Machine 9" instead of "undefined"; a start time no date can hold is
+refused on import instead of printing "Invalid Date".
+
 ## 2026-11-09
 
 Shipped 2026-11-09 (`2026-11-09h`): security audit follow-ups. The

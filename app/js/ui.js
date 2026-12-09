@@ -394,6 +394,13 @@ export const REGION_ICONS = {
 const MUSCLE_REGION = Object.fromEntries(
   MUSCLE_REGIONS.flatMap((r) => r.muscles.map((mu) => [mu, r.label])));
 
+// The name of a machine or of a workout entry, for a screen. An entry
+// snapshots its label, and one from a file may carry none (cleanWorkout
+// drops a label that is no text) — printed as it stood, that was
+// "undefined". The fallback is the editor's own for a nameless machine.
+export const labelOf = (x) => (typeof x?.label === 'string' && x.label
+  ? x.label : `Machine${Number.isFinite(x?.num) ? ` ${x.num}` : ''}`);
+
 export function machineIcon(machine) {
   if (machine?.cardio) {
     const label = String(machine.label ?? '');

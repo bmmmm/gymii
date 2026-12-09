@@ -123,6 +123,13 @@ settings, plus the sync-relevant sidecars:
   "userSettings": { "unit": "kg", "weightStep": 2.5, "restSeconds": 90, "aiPrompt": "…", "updatedAt": … } }
 ```
 
+- Machine numbers are unique per layout, and the merge keeps them so: two
+  devices that each added a machine offline both took "one past the
+  highest". `mergeLayout` leaves the number with the smaller id and moves
+  every other twin past the highest number in use, `updatedAt + 1` — a
+  function of the merged set alone (plain string order, no clock), so
+  every device writes the same record. Nothing is fused: workouts and
+  plans bind by id.
 - `gym` is the LAYOUT (the frozen backup wire field — see AGENTS.md's
   naming note); `gymEntry` is the registry entry riding next to it. The
   first draft used the key `gym` for both, which JSON cannot hold.
