@@ -426,4 +426,29 @@ const strip = (html) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
   await sync.ambientSettled();
 }
 
+// ------------------------------------------- follow-up: the left-over items
+
+// mergeLayout: two devices each added "#14" offline — two machines shared
+// the number for good, and a number finds only the first of them
+{
+  const a = { ...store.newLayout('G'), machines: [machine('m1', 13, 'Row', { updatedAt: 1 }), machine('aaa', 14, 'Dip', { updatedAt: 50 })] };
+  const b = { ...a, machines: [machine('m1', 13, 'Row', { updatedAt: 1 }), machine('bbb', 14, 'Curl', { updatedAt: 40 })] };
+  const onA = merge.mergeLayout(a, b);
+  const onB = merge.mergeLayout(b, a);
+  const nums = (r) => Object.fromEntries(r.merged.machines.map((m) => [m.id, m.num]));
+  assert.deepEqual(nums(onA), { m1: 13, aaa: 14, bbb: 15 }, 'the twin moves past the highest number, nothing is fused');
+  assert.deepEqual(nums(onB), nums(onA), 'either device reaches the same numbers');
+  assert.ok(onA.changed && onB.changed);
+  const moved = onB.merged.machines.find((m) => m.id === 'bbb');
+  assert.deepEqual([moved.label, moved.updatedAt], ['Curl', 41], 'the machine is kept, one stamp newer');
+  assert.deepEqual(onA.merged.machines.find((m) => m.id === 'bbb'), moved, 'the same record on both');
+  // the device that still holds the stale #14 takes the renumbered copy…
+  const settled = merge.mergeLayout(b, onA.merged);
+  assert.deepEqual(nums(settled), nums(onA));
+  // …and a merge of the settled state moves nothing again
+  const again = merge.mergeLayout(onA.merged, onB.merged);
+  assert.equal(again.changed, false, 'converged: no ping-pong');
+  assert.equal(b.machines[1].num, 14, 'the input is never mutated');
+}
+
 console.log('regressions: all assertions passed');
