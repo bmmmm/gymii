@@ -1739,9 +1739,13 @@ no level stepper, the Text view shows and edits it.
 
 Two screens in one module, switched by module state like
 train.js (no hash sub-routes; `#history` stays one route). The OVERVIEW is
-what a glance needs: This week (tiles, a bar chart of the last 12 weeks,
+what a glance needs: This week (ONE number written large — `weekHeroHtml`,
+with the week before under it and a percent trend only between two whole,
+known weeks: the running week reads "week in progress", an open volume gets
+none — the week's seven days as marks, a BARE bar chart of the last 12
+weeks, the metric switch `#week-tiles` (a `.seg`, four `.seg-btn`),
 that week's workouts READ-ONLY — repeat, and "Edit ›" into the editor on
-the Workouts screen — and the frequency hint between tiles and bars) →
+the Workouts screen — and the frequency hint between the days and the bars) →
 Progress (machine chips, range chips, `lineChart`, the plateau hint of
 the picked machine AND exercise in `#chart-note`) → Walking paths (the
 route of one workout, or all of them weighted, on the floor map) →
@@ -1770,8 +1774,9 @@ hands the focus to the control at its old position in the container,
 clamped to the last, i.e. the first revealed chip or the list's first
 row); a muscle-row tap also `keepInView`s the
 row (Muscles is the last card, the view resizes above it), and "Log it"
-brings a `#past-msg` about skipped lines back on screen. The selected
-bar and its tile share ui.js's `fmtMetric` ("2:29 h", "3,873 kg"). The
+brings a `#past-msg` about skipped lines back on screen. The week's
+number reads through ui.js's `fmtMetric` ("2:29 h", "3,873 kg"), split
+into digits and unit for the type sizes; a count gets its noun ("15 sets"). The
 Workouts screen says "Workouts" once (its h1); an active filter shows as
 a "Showing: …" line on the list card. The path card's empty text blames
 a name or muscle filter when that is what hid every route. Module
@@ -1951,7 +1956,10 @@ every caller string (labels, units, keys) itself. One point or column is
 selected at a time: tap, drag to scrub, or ArrowLeft/Right, and the
 selection STAYS when the finger lifts — there is no tooltip, since one
 vanishes with the finger; the value is drawn in the chart and `onSelect`
-hands the point back. The handlers are assigned as PROPERTIES of the
+hands the point back (`barChart`'s `bare` option draws bars and dates
+only — no grid, no axis, no value: for a caller that writes the selected
+value large itself, as History's week card does; `BARE_PAD` is exported
+for the test that taps a bar). The handlers are assigned as PROPERTIES of the
 container (`onpointerdown` …), because a redraw replaces them where
 `addEventListener` would stack one more set per redraw. The CONTAINER
 (`.chart-wrap`) is measured, never the svg — the svg is replaced on every

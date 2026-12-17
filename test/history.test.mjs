@@ -13,6 +13,7 @@ const weekday = await import(new URL('../app/js/weekday.js', import.meta.url).hr
 const K = (machineId, exercise = null, grip = null) => JSON.stringify([machineId, exercise, grip]);
 const { fmtDay: fmtDayOf } = await import(new URL('../app/js/ui.js', import.meta.url).href);
 const { renderHistory } = await import(new URL('../app/js/history.js', import.meta.url).href);
+const { BARE_PAD } = await import(new URL('../app/js/chart.js', import.meta.url).href);
 
 // --- fixture: three named workouts across two routines ---
 
@@ -686,15 +687,31 @@ const weekList = () => root.querySelector('#week-list').innerHTML;
 const weekTiles = () => root.querySelector('#week-tiles').innerHTML;
 const weekChart = () => root.querySelector('#week-chart');
 const listed = () => [...weekList().matchAll(/class="btn repeat-w" data-wid="([^"]+)"/g)].map((m) => m[1]);
-// the value a tile shows, read off the tile with that metric
-const tile = (metric) => weekTiles().match(new RegExp(
-  `data-metric="${metric}"[\\s\\S]*?tile-value">([^<]*)<[\\s\\S]*?tile-sub">([^<]*)<`))?.slice(1);
+// what the card says for a metric: the large number and the comparison
+// under it. The card shows ONE metric, so this switches to it and back.
+const pickMetric = (metric) => root.querySelector('#week-tiles').listeners.click(clickOn('.seg-btn', { metric }));
+const hero = () => {
+  const html = root.querySelector('#week-hero').innerHTML;
+  return [html.match(/hero-value">([\s\S]*?)<\/div>/)[1].replace(/<[^>]+>/g, ''),
+    html.match(/hero-cmp">([^<]*)</)[1]];
+};
+const trend = () => root.querySelector('#week-hero').innerHTML.match(/hero-trend">([^<]*)</)?.[1] ?? null;
+const tile = (metric) => {
+  const was = store.getSettings().historyMetric ?? 'sets';
+  pickMetric(metric);
+  const out = hero();
+  pickMetric(was);
+  return out;
+};
 assert.ok(/<h2 id="week-title">This week</.test(root.innerHTML), 'the card opens on this week');
 assert.equal(weekTitle(), 'This week');
 assert.deepEqual(listed(), ['wk2', 'wk1'], 'with this week\'s workouts, newest first');
-assert.deepEqual(tile('workouts'), ['2', 'vs 1 the week before'], 'the Workouts tile compares with the week before');
-assert.deepEqual(tile('sets'), ['5', 'vs 1 the week before']);
-assert.ok(/class="tile stat sel" data-metric="sets"/.test(weekTiles()), 'sets is the default metric');
+assert.ok(/class="seg-btn sel" data-metric="sets"/.test(weekTiles()), 'sets is the default metric');
+assert.deepEqual(hero(), ['5 sets', 'vs 1 the week before'], 'the number, and the week before under it');
+assert.equal(trend(), 'week in progress', 'the running week is not compared in percent');
+assert.deepEqual(tile('workouts'), ['2 workouts', 'vs 1 the week before'], 'the switch picks what is counted');
+assert.equal((root.querySelector('#week-days').innerHTML.match(/class="on"/g) ?? []).length, 1,
+  'both workouts started today: one day lit');
 assert.equal((weekChart().innerHTML.match(/<rect class="c-bar/g) ?? []).length, 12, 'twelve weekly bars');
 assert.ok(/aria-label="Sets per week, last 12 weeks"/.test(weekChart().innerHTML), 'the bars count sets');
 assert.ok(root.innerHTML.includes('id="open-workouts"'), 'the card ends in the way to every workout');
@@ -702,12 +719,13 @@ assert.ok(root.innerHTML.includes('id="open-workouts"'), 'the card ends in the w
 // a bar tap picks that week: title, tiles and list follow, the view does not re-render
 root.innerHTML += '<!--before the bar-->';
 weekChart().getBoundingClientRect = () => ({ left: 0, width: 520 });
-const barX = (i) => 42 + (i + 0.5) * ((520 - 42 - 18) / 12); // chart.js's column geometry
+const barX = (i) => BARE_PAD.l + (i + 0.5) * ((520 - BARE_PAD.l - BARE_PAD.r) / 12); // chart.js's column geometry
 weekChart().onpointerdown({ clientX: barX(10), pointerId: 1 });
 weekChart().onpointerup({ clientX: barX(10) });
 assert.ok(weekTitle().startsWith('Week of '), 'a bar tap names its week');
 assert.deepEqual(listed(), ['wk3'], 'and narrows the list to it');
-assert.deepEqual(tile('workouts'), ['1', 'vs 0 the week before'], 'the tiles describe that week');
+assert.deepEqual(tile('workouts'), ['1 workout', 'vs 0 the week before'], 'the number describes that week');
+assert.equal(trend(), null, 'nothing the week before: no percent');
 assert.ok(root.innerHTML.includes('<!--before the bar-->'), 'a bar tap never re-renders the view');
 weekChart().onpointerdown({ clientX: barX(9), pointerId: 1 });
 weekChart().onpointerup({ clientX: barX(9) });
@@ -734,19 +752,18 @@ assert.equal(weekTitle(), 'This week', 'a tab tap goes back to this week');
 assert.deepEqual(listed(), ['wk2', 'wk1']);
 
 // a tile tap is the bars' metric: saved on the device, kept across renders
-root.querySelector('#week-tiles').listeners.click(clickOn('.tile', { metric: 'volume' }));
+pickMetric('volume');
 assert.equal(store.getSettings().historyMetric, 'volume', 'a tile tap saves the metric');
 assert.ok(/aria-label="Volume per week, last 12 weeks"/.test(weekChart().innerHTML), 'and redraws the bars');
-assert.ok(/class="tile stat sel" data-metric="volume"/.test(weekTiles()), 'its tile shows it is on');
+assert.ok(/class="seg-btn sel" data-metric="volume"/.test(weekTiles()), 'its button shows it is on');
 enter();
 assert.ok(/aria-label="Volume per week/.test(weekChart().innerHTML), 'the metric survives a tab tap');
 assert.deepEqual(tile('volume'), ['2,500 kg', 'vs 500 kg the week before']);
-root.querySelector('#week-tiles').listeners.click(clickOn('.tile', { metric: 'minutes' }));
-assert.deepEqual(tile('minutes'), ['2:00 h', 'vs 45 min the week before'], 'time reads in hours from 60 min');
-const barLabel = () => weekChart().innerHTML.match(/class="c-label"[^>]*>([^<]*)</)?.[1];
-assert.equal(barLabel(), '2:00 h', 'the selected bar says what its tile says, not "120 min"');
-root.querySelector('#week-tiles').listeners.click(clickOn('.tile', { metric: 'volume' }));
-assert.equal(barLabel(), '2,500 kg', 'one number format for both: "2,500 kg", not "2500 kg"');
+pickMetric('minutes');
+assert.deepEqual(hero(), ['2:00 h', 'vs 45 min the week before'], 'time reads in hours from 60 min');
+assert.ok(!weekChart().innerHTML.includes('c-label') && !weekChart().innerHTML.includes('c-grid'),
+  'the bars are bare: the number stands above them, once');
+pickMetric('volume');
 // a workout logged by weight alone (Minimal mode): the volume is unknown,
 // never "0 kg" — the tile says "≥" while known volume sits next to it, its
 // bar says the same, and the workout's own line drops the volume part
@@ -756,13 +773,12 @@ store.saveWorkouts([...store.getWorkouts(), {
 }]);
 enter();
 assert.deepEqual(tile('volume'), ['≥ 2,500 kg', 'vs 500 kg the week before'], 'known volume plus open sets: at least');
-assert.equal(barLabel(), '≥ 2,500 kg', 'and its bar reads the same');
 store.saveWorkouts(store.getWorkouts().filter((w) => w.id === 'wk5'));
 enter();
 assert.deepEqual(tile('volume'), ['—', 'vs 0 kg the week before'], 'a week whose load is all open: unknown, not 0 kg');
 assert.ok(weekList().includes('<div class="muted">2 sets</div>'),
   'the rep-less workout lists its sets without a volume — no "0 kg", no dangling " · "');
-root.querySelector('#week-tiles').listeners.click(clickOn('.tile', { metric: 'minutes' }));
+pickMetric('minutes');
 
 // --- Hints: an instruction with a ↗ to its study, where the user acts ---
 // Weekly on one weekday, 49 … 0 days back at 18:00: Chest press 14 × 50
@@ -1169,7 +1185,7 @@ mem.set(layoutKey, savedLayout);
 
   // 3. week tiles (drawWeek)
   expectKept('week-tiles', { metric: 'volume' },
-    () => root.querySelector('#week-tiles').listeners.click(clickOn('.tile', { metric: 'volume' })),
+    () => root.querySelector('#week-tiles').listeners.click(clickOn('.seg-btn', { metric: 'volume' })),
     'week tile');
   assert.equal(store.getSettings().historyMetric, 'volume', 'week tile: the tap really switched the metric');
 

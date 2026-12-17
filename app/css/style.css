@@ -1179,6 +1179,31 @@ details.workout summary .spread > .muted { white-space: nowrap; }
 #path-stats p { margin: 4px 0; }
 .path-chain { font-size: 14px; font-variant-numeric: tabular-nums; }
 
+/* History's week card: the picked week's number written large, how the
+   week before did, and Monday to Sunday as seven marks */
+.week-hero { margin-top: 2px; }
+.hero-value { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.hero-value b { font-size: 40px; line-height: 1.1; letter-spacing: -1px; font-variant-numeric: tabular-nums; }
+.hero-value span { color: var(--muted); font-size: 16px; }
+.hero-delta { display: inline-block; margin: 6px 0 0; padding: 4px 10px; border-radius: 999px;
+  background: var(--surface-2); color: var(--muted); font-size: 13px; }
+.hero-delta .hero-trend { font-weight: 700; }
+.hero-delta.up { background: var(--accent-dim); color: #cfe8db; }
+.week-days { display: flex; gap: 6px; margin-top: 14px; }
+.week-days span { flex: 1; text-align: center; font-size: 11px; color: var(--muted); }
+.week-days span::before { content: ''; display: block; height: 6px; border-radius: 3px;
+  background: var(--surface-2); margin-bottom: 5px; }
+.week-days span.on::before { background: var(--accent); }
+/* a segmented switch: one of a few, all visible, 44px boxes */
+.seg { display: flex; background: var(--surface-2); border-radius: 999px; padding: 3px; margin-top: 10px; }
+.seg-btn { flex: 1 1 auto; min-width: 0; min-height: 44px; padding: 0 4px; border: 0; border-radius: 999px;
+  background: none; color: var(--muted); font-family: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.seg-btn.sel { background: var(--bg); color: var(--text); box-shadow: 0 0 0 1px var(--border); }
+#week-workouts { margin-top: 12px; }
+/* the bare chart is 132 units high on the same 520 wide: its dates would
+   shrink with it */
+#week-chart .c-tick { font-size: 15px; }
+
 .chart-wrap { position: relative; margin-top: 10px; }
 /* pan-y: a vertical swipe still scrolls the page, a sideways drag scrubs */
 .chart-wrap svg { display: block; width: 100%; touch-action: pan-y; }

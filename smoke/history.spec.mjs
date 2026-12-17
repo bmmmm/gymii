@@ -18,10 +18,11 @@ test('a machine chip redraws the progress chart for that machine', async ({ page
   await expect.poll(() => page.locator('#chart svg').getAttribute('aria-label')).toContain(name);
 });
 
-test('a bar picks its week: title, tiles and list follow', async ({ page }) => {
+test('a bar picks its week: title, number and list follow', async ({ page }) => {
   await page.locator('#week-chart .c-bar').nth(8).click();
   await expect(page.locator('#week-title')).toHaveText(/^Week of /);
-  const n = Number(await page.locator('#week-tiles [data-metric="workouts"] .tile-value').textContent());
+  await page.locator('#week-tiles [data-metric="workouts"]').click();
+  const n = Number(await page.locator('#week-hero .hero-value b').textContent());
   expect(n, 'the demo trains in that week — an empty one would prove nothing').toBeGreaterThan(0);
   await expect(page.locator('#week-list details.workout')).toHaveCount(n);
 });
