@@ -15,7 +15,7 @@ function fakeServer() {
   const cors = {
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Headers': 'Authorization, If-Match, If-None-Match, Content-Type',
-    'Access-Control-Allow-Methods': 'GET, PUT, POST, DELETE, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, PUT, POST, PATCH, DELETE, OPTIONS',
     'Access-Control-Expose-Headers': 'ETag',
   };
   const mint = (name, kind) => {
@@ -48,6 +48,13 @@ function fakeServer() {
       if (path === '/v1/tokens' && method === 'POST') {
         const body = JSON.parse(req.postData() || '{}');
         return await json(route, 201, { token: mint(body.name, body.kind) });
+      }
+      if (path.startsWith('/v1/tokens/') && method === 'PATCH') {
+        const hash = decodeURIComponent(path.slice('/v1/tokens/'.length));
+        const hit = [...state.tokens.entries()].find(([, d]) => d.hash === hash);
+        if (!hit) return await route.fulfill({ status: 404, headers: cors });
+        hit[1].name = String(JSON.parse(req.postData()).name).trim();
+        return await json(route, 200, { ...hit[1], self: hit[0] === auth });
       }
       if (path.startsWith('/v1/tokens/') && method === 'DELETE') {
         const hash = decodeURIComponent(path.slice('/v1/tokens/'.length));
@@ -156,9 +163,34 @@ test("camera app: A's QR opens gymii on B, which pairs without a tap", async ({ 
   await expect(b.locator('#sync-devices-body')).toContainText('this device');
   await expect(b.locator('#sync-devices-body')).toContainText('first phone');
   await expect(b.locator('#sync-devices-body')).toContainText('2 devices on this account');
-  // and on A, after a refresh
-  await a.locator('#sync-devices-refresh').click();
+  // A still shows the pairing code — "Done" is its way out (it used to stay
+  // until a reload): the code leaves, both code buttons return, and the
+  // list is asked again, so the device that just paired is on it
+  await expect(a.locator('#sync-pair-new')).toHaveCount(0);
+  await a.locator('#sync-copy').click();
+  await a.locator('#sync-code-done').click();
+  await expect(a.locator('#sync-code-out')).toHaveCount(0);
+  await expect(a.locator('#sync-pair-new')).toBeInViewport();
+  await expect(a.locator('#sync-show-code')).toBeVisible();
   await expect(a.locator('#sync-devices-body')).toContainText('2 devices on this account');
+  // B names itself; the name lives on the server, so A reads it too
+  await b.locator('.device', { hasText: 'this device' }).getByRole('button', { name: /^Edit/ }).click();
+  await expect(b.locator('#sync-device-name')).toBeFocused();
+  await b.locator('#sync-device-name').fill('Gym phone');
+  await b.locator('#sync-device-name').press('Enter');
+  await expect(b.locator('#sync-devices-body')).toContainText('Gym phone · this device');
+  await expect(b.locator('#sync-device-name')).toHaveCount(0);
+  await a.locator('#sync-devices-refresh').click();
+  await expect(a.locator('#sync-devices-body')).toContainText('Gym phone');
+  // Revoke waits behind Edit, two taps — never for the device itself
+  await expect(a.locator('[data-revoke]')).toHaveCount(0);
+  await a.locator('.device', { hasText: 'Gym phone' }).getByRole('button', { name: /^Edit/ }).click();
+  await a.getByRole('button', { name: 'Phone', exact: true }).click(); // a chip fills the field
+  await expect(a.locator('#sync-device-name')).toHaveValue('Phone');
+  await a.locator('[data-revoke]').click();
+  await expect(a.locator('#sync-devices-body')).toContainText('2 devices on this account');
+  await a.locator('[data-revoke]').click();
+  await expect(a.locator('#sync-devices-body')).toContainText('1 device on this account');
   expect(consoleErrors.filter((e) => !e.includes('status of 404'))).toEqual([]);
   await ca.close();
   await cb.close();

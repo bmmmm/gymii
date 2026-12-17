@@ -5,6 +5,22 @@ the `APP_VERSION` it went out as where it had one (Settings shows the
 installed build). Moved verbatim out of TODO.md on 2026-10-23, which now
 holds open work only.
 
+## 2026-12-17c
+
+Shipped 2026-12-17 (`2026-12-17c`): **a way out of the sync code, devices
+you can name, and the scrollbar where it belongs.** A shown pairing or
+sync code now sits in its own panel with **Done — hide the code**; until
+now only a reload brought "Pair another device" back, and "copied" showed
+up above the QR instead of under the button. Every row of **Connected
+devices** has one **Edit**: rename the device (chips or free text, Enter
+saves) — the name lives on the sync server, so every device shows it with
+its next list — and, behind the same fold, the two-tap Revoke. Renaming
+needs gymii-sync with `PATCH /v1/tokens/{hash}` (docs/sync-protocol.md);
+an older server gets a plain "too old to rename" and nothing changes.
+Desktop: the page scrolls on the window's edge and anywhere over the side
+gutters — the scroller was the 560px column itself, bar mid-window. The
+"Server moved?" fold is a full 44px target with a chevron.
+
 ## 2026-12-17b
 
 Shipped 2026-12-17 (`2026-12-17b`): **pairing without friction, and every

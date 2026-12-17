@@ -11,7 +11,8 @@ import { loadDemoData } from './demo.js';
 import {
   getSyncState, getSyncCode, enableSync, pairWithCode, describeSyncCode, syncNow, disableSync,
   updateSyncServer, e2eAvailable,
-  mintPairingCode, listDevices, revokeDevice, listRemoteGyms, adoptRemoteGym,
+  mintPairingCode, listDevices, revokeDevice, renameDevice, DEVICE_NAME_MAX,
+  listRemoteGyms, adoptRemoteGym,
 } from './sync.js';
 import { ensurePersisted, isPersisted, estimateOrigin } from './persist.js';
 import { qrSvg } from './qr.js';
@@ -278,7 +279,9 @@ const SYNC_ERRORS = {
   offline: 'The server did not answer — try again when you are back online.',
   'last-token': 'That is the only token left — revoking it would lock every device out. '
     + 'Pair another device first, or mint a token on the server.',
-  'unknown-device': 'That device is already gone — reopen the list.',
+  'unknown-device': 'That device is already gone — the list is refreshed.',
+  'rename-unsupported': 'This sync server is too old to rename devices — update gymii-sync on it, then try again.',
+  'bad-name': `The server refused that name — keep it under ${DEVICE_NAME_MAX} characters.`,
   'need-pass': 'This gym is encrypted — its own sync passphrase is needed to add it.',
   decrypt: 'That passphrase does not open this gym.',
   gone: 'That gym is no longer on the server.',
@@ -348,16 +351,57 @@ const backupCheck = new Map(); // gid → { at, list | null }
 // is connected (the user asked for it in plain sight, not behind a fold).
 // Painted from the same cached answer as the backup hint, so a re-render
 // costs no request; "Refresh device list" asks the server again.
+//
+// One row per device, one action per row: Edit. It unfolds the row into
+// its form — the name (the server keeps it, so a rename reaches every
+// device's list: sync-protocol.md, PATCH /v1/tokens/{hash}) and, for every
+// device but this one, Revoke. Revoke used to sit on the row itself, a
+// thumb's width from nothing in particular; behind Edit it is hidden AND
+// two-tap, which is the rule for a final action here (AGENTS.md).
+// `editingDevice` is the unfolded row's hash — module state, because the
+// whole tab re-renders on almost every tap and the form must survive that.
+let editingDevice = null;
+
+// Free text, but the common answers are one tap (chips fill the field).
+const DEVICE_NAME_CHIPS = ['Phone', 'Tablet', 'Laptop', 'Desktop'];
+
+const deviceLabel = (d) => `${esc(d.name || '(unnamed)')}${d.kind === 'backup' ? ' · backup' : ''}${d.self ? ' · this device' : ''}`;
+
+function deviceEditHtml(d) {
+  return `
+        <div class="device-edit" data-focus-context>
+          <label class="field-block" for="sync-device-name"><span>Name — shown on every paired device</span>
+            <input id="sync-device-name" type="text" maxlength="${DEVICE_NAME_MAX}" autocomplete="off"
+              autocapitalize="words" enterkeyhint="done" spellcheck="false"
+              placeholder="e.g. Phone" value="${esc(d.name || '')}">
+          </label>
+          <div class="chip-select">${DEVICE_NAME_CHIPS.map((c) => `<button type="button" class="chip" data-device-chip="${c}">${c}</button>`).join('')}</div>
+          <div class="row device-edit-actions">
+            <button id="sync-device-save" class="btn btn-primary" data-device-save="${esc(d.hash)}">Save name</button>
+            <button id="sync-device-cancel" class="btn" data-device-cancel>Cancel</button>
+          </div>
+          ${d.self ? '' : `<button class="btn btn-danger" data-revoke="${esc(d.hash)}">Revoke this device</button>
+          <p class="muted">Revoking invalidates this device's token — its next sync is refused.
+            Its data stays on it.</p>`}
+        </div>`;
+}
+
 function devicesHtml(list) {
   if (!Array.isArray(list)) return '<p class="muted">Loading the list from the server…</p>';
-  return list.map((d) => `
-        <div class="spread">
-          <span>${esc(d.name || '(unnamed)')}${d.kind === 'backup' ? ' · backup' : ''}${d.self ? ' · this device' : ''}
-            <span class="muted">· ${seenText(d)}</span></span>
-          ${d.self ? '' : `<button class="btn btn-inline btn-danger" data-revoke="${esc(d.hash)}">Revoke</button>`}
-        </div>`).join('')
-    + `<p class="muted">${list.length} device${list.length === 1 ? '' : 's'} on this account. Revoking one`
-    + ' invalidates its token — its next sync is refused. This device disconnects via "Turn off sync" instead.</p>';
+  return `<ul class="device-list">${list.map((d) => `
+        <li class="device${d.hash === editingDevice ? ' editing' : ''}">
+          <div class="device-row">
+            <div class="device-info">
+              <span class="device-name">${deviceLabel(d)}</span>
+              <span class="muted">${seenText(d)}</span>
+            </div>
+            ${d.hash === editingDevice ? ''
+    : `<button class="btn btn-inline" data-device-edit="${esc(d.hash)}"
+              aria-label="Edit ${esc(d.name || 'unnamed device')}">Edit</button>`}
+          </div>${d.hash === editingDevice ? deviceEditHtml(d) : ''}
+        </li>`).join('')}</ul>`
+    + `<p class="muted">${list.length} device${list.length === 1 ? '' : 's'} on this account. Edit renames a device`
+    + ' for all of them, or revokes it. This device disconnects via "Turn off sync" instead.</p>';
 }
 
 const backupHintHtml = (gid) => {
@@ -396,10 +440,19 @@ const qrBlock = (code) => {
     return `<p class="muted">${SYNC_ERRORS['qr-overflow']}</p>`;
   }
 };
+// The block is a panel with its own way out: "Done" takes the code off the
+// screen and brings "Pair another device" / "Show sync code" back. Without
+// it the code stayed until some unrelated re-render — the user had to
+// reload the page to get the card back (2026-12-17). The copy answer sits
+// directly under the button: the card's status line is above the QR,
+// scrolled away on a phone.
 const codeBlock = (code, plain, withQr) => `
+  <div id="sync-codebox" class="sync-codebox">
+  <span class="sync-codebox-title">${withQr ? 'Pairing code for the other device' : "This device's sync code"}</span>
   ${withQr ? qrBlock(code) : ''}
   <code id="sync-code-out" class="synccode">${esc(code)}</code>
-  <button id="sync-copy" class="btn">Copy sync code</button>
+  <button id="sync-copy" class="btn btn-primary">Copy sync code</button>
+  <p id="sync-code-msg" class="muted" role="status"></p>
   <div class="notice">${plain
     ? `Keep this somewhere safe now — a password manager, or on paper. Anyone who
     has it can read and change this gym's sync data on your server. And remember:
@@ -407,7 +460,9 @@ const codeBlock = (code, plain, withQr) => `
     : `Keep this somewhere safe now — a password manager, or on paper.
     It is the only key to this gym's encrypted data: anyone who has it can read the
     sync, nobody without it can (not whoever runs the server, not us). Lose every
-    paired device and the code, and the data is gone. There is no recovery.`}</div>`;
+    paired device and the code, and the data is gone. There is no recovery.`}</div>
+  <button id="sync-code-done" class="btn">Done — hide the code</button>
+  </div>`;
 
 // The host a code joins, for the result line ("sync.example.org"); the raw
 // server string where it is no URL — the line must never throw.
@@ -524,7 +579,7 @@ function syncCard(gym, shownCode, shownQr) {
         <span class="sync-val">${esc(state.server)}</span></div>
       ${state.plain ? `<div class="spread"><span class="muted">Mode</span>
         <span class="sync-val">Unencrypted — the server stores this gym readably</span></div>` : ''}
-      <details id="sync-server-edit-block"><summary>Server moved?</summary>
+      <details id="sync-server-edit-block" class="sync-fold"><summary>Server moved?</summary>
         <div class="row"><input id="sync-server-edit" type="text" autocomplete="off"
           inputmode="url" enterkeyhint="done" autocapitalize="none" autocorrect="off" spellcheck="false"
           value="${esc(state.server)}">
@@ -549,9 +604,10 @@ function syncCard(gym, shownCode, shownQr) {
         THIS device's code.</p>
       <div id="sync-devices" class="field-block"><span>Connected devices</span>
         <div id="sync-devices-body">${devicesHtml(backupCheck.get(gym.id)?.list)}</div>
+        <p id="sync-devices-msg" class="muted" role="status"></p>
         <button id="sync-devices-refresh" class="btn">Refresh device list</button>
       </div>
-      <details id="sync-discover"><summary>Other gyms on this server</summary>
+      <details id="sync-discover" class="sync-fold"><summary>Other gyms on this server</summary>
         <div id="sync-discover-body"><p class="muted">Open to check the server
           for gyms this device does not have yet.</p></div>
       </details>
@@ -561,7 +617,7 @@ function syncCard(gym, shownCode, shownQr) {
         this device only. Your floor plan, workouts and plans stay exactly where they
         are. The token stays valid on the server — whoever holds a copy of this
         device's code can still use it — so retire it from another device, under
-        Devices.</p>
+        Connected devices → Edit.</p>
     </section>`;
 }
 
@@ -1080,13 +1136,24 @@ function renderSettingsView(root) {
   });
 
   const copyBtn = root.querySelector('#sync-copy');
+  const codeMsg = root.querySelector('#sync-code-msg');
   copyBtn?.addEventListener('click', async () => {
     try {
       await navigator.clipboard.writeText(shownCode);
-      syncMsg.textContent = 'Sync code copied.';
+      codeMsg.textContent = shownQr
+        ? 'Sync code copied — paste it on the other device, then tap Done.'
+        : 'Sync code copied — store it somewhere safe, then tap Done.';
     } catch {
-      syncMsg.textContent = 'Clipboard blocked by the browser — select the code above and copy it by hand.';
+      codeMsg.textContent = 'Clipboard blocked by the browser — select the code above and copy it by hand.';
     }
+  });
+  // the way out of the code panel: the code leaves the screen (codeOnce was
+  // consumed by this render), the two buttons return under the thumb, and
+  // after an invite the list is asked again — the new device may be on it
+  root.querySelector('#sync-code-done')?.addEventListener('click', () => {
+    renderSettings(root);
+    keepInView(root, '#sync-pair-new');
+    if (shownQr) refreshDevices();
   });
 
   const syncOffBtn = root.querySelector('#sync-off');
@@ -1095,6 +1162,7 @@ function renderSettingsView(root) {
       'Tap again to turn sync off — your data stays here', 'Turn off sync')) return;
     disableSync(gid); // credentials only; the gym's data is untouched
     backupCheck.delete(gid); // a later setup may name another account
+    editingDevice = null;
     renderSettings(root);
   });
 
@@ -1130,25 +1198,38 @@ function renderSettingsView(root) {
     });
   }
 
-  // the list from the cached answer, Revoke wired; a failed fetch (null)
-  // keeps what is on screen
+  // the list from the cached answer; a failed fetch (null) keeps what is on
+  // screen. Its buttons are wired ONCE per render, by delegation on the
+  // body below — a repaint replaces every node inside it.
   function paintDevices() {
     const body = root.querySelector('#sync-devices-body');
     const list = backupCheck.get(gid)?.list;
     if (!body || !Array.isArray(list)) return;
+    // the unfolded device left the account (revoked elsewhere): fold
+    if (editingDevice && !list.some((d) => d.hash === editingDevice)) editingDevice = null;
+    // A repaint can come from the background (the list refresh, the backup
+    // hint) while a name is being typed: the same form keeps its text, its
+    // focus and its caret — the field is a new node afterwards.
+    const old = body.querySelector?.('#sync-device-name');
+    const same = !!old && !!editingDevice
+      && body.querySelector('[data-device-save]')?.dataset?.deviceSave === editingDevice;
+    const keep = same ? {
+      value: old.value, focused: typeof document !== 'undefined' && document.activeElement === old,
+      start: old.selectionStart, end: old.selectionEnd,
+    } : null;
     body.innerHTML = devicesHtml(list);
-    body.querySelectorAll?.('[data-revoke]').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        if (!twoTapConfirm(btn, 'Tap again to revoke', 'Revoke')) return;
-        try {
-          await revokeDevice(gid, btn.dataset.revoke);
-          await renderDevices();
-        } catch (err) {
-          syncMsg.textContent = syncErrorText(err, 'Could not revoke');
-        }
-      });
-    });
+    if (!keep) return;
+    const field = body.querySelector('#sync-device-name');
+    field.value = keep.value;
+    if (keep.focused) {
+      field.focus?.();
+      field.setSelectionRange?.(keep.start, keep.end);
+    }
   }
+  const devicesMsg = (text) => {
+    const el = root.querySelector('#sync-devices-msg');
+    if (el) el.textContent = text;
+  };
   const renderDevices = async () => {
     const body = root.querySelector('#sync-devices-body');
     try {
@@ -1163,8 +1244,111 @@ function renderSettingsView(root) {
       body.innerHTML = `<p class="muted">${esc(syncErrorText(err, 'Could not load devices'))}</p>`;
     }
   };
+  // hoisted name for the handlers above this point (the code panel's Done)
+  function refreshDevices() { return renderDevices(); }
   // returns the promise so the logic tests can await the load
-  root.querySelector('#sync-devices-refresh')?.addEventListener('click', () => renderDevices());
+  root.querySelector('#sync-devices-refresh')?.addEventListener('click', () => {
+    devicesMsg('');
+    return renderDevices();
+  });
+
+  const saveDeviceName = async (hash) => {
+    const field = root.querySelector('#sync-device-name');
+    const saveBtn = root.querySelector('#sync-device-save');
+    const name = String(field?.value ?? '').trim();
+    const slot = backupCheck.get(gid);
+    const before = slot?.list?.find((d) => d.hash === hash);
+    if (!before) return;
+    if (name === (before.name || '')) { // nothing to send
+      editingDevice = null;
+      paintDevices();
+      keepInView(root, `[data-device-edit="${cssStr(hash)}"]`);
+      return;
+    }
+    if (saveBtn) saveBtn.disabled = true;
+    devicesMsg('Saving…');
+    try {
+      const entry = await renameDevice(gid, hash, name);
+      // the server's answer, not the typed text: it trims and caps. `self`
+      // stays what the list said — the fact does not change with a name.
+      // Only into the slot the edit started from: sync-off (or another
+      // account) meanwhile owns whatever sits there now.
+      if (backupCheck.get(gid) === slot) {
+        slot.list = slot.list.map((d) => (d.hash === hash ? { ...d, name: String(entry.name ?? '') } : d));
+      }
+      editingDevice = null;
+      if (getGyms().activeId !== gid || !settingsShown()) return;
+      paintBackupHint(); // names the backup device — and repaints the list
+      devicesMsg(name ? `Renamed to "${name}" — the other devices show it when they next load the list.`
+        : 'Name removed.');
+      keepInView(root, `[data-device-edit="${cssStr(hash)}"]`);
+    } catch (err) {
+      if (saveBtn) saveBtn.disabled = false;
+      devicesMsg(syncErrorText(err, 'Could not rename'));
+      if (err?.message === 'unknown-device') {
+        editingDevice = null;
+        await renderDevices();
+      }
+    }
+  };
+
+  // One listener for every button in the list (see paintDevices).
+  const devicesBody = root.querySelector('#sync-devices-body');
+  devicesBody?.addEventListener('click', async (e) => {
+    const hit = (attr) => e.target?.closest?.(`[${attr}]`) ?? null;
+    const edit = hit('data-device-edit');
+    if (edit) {
+      editingDevice = edit.dataset.deviceEdit;
+      devicesMsg('');
+      paintDevices();
+      // a text field the user is about to fill: focus it, name selected so
+      // typing replaces it and a chip tap needs no clearing first
+      keepInView(root, '#sync-device-name', { focus: true });
+      root.querySelector('#sync-device-name')?.select?.();
+      return;
+    }
+    const chip = hit('data-device-chip');
+    if (chip) {
+      const field = root.querySelector('#sync-device-name');
+      field.value = chip.dataset.deviceChip;
+      field.focus?.();
+      return;
+    }
+    if (hit('data-device-cancel')) {
+      const was = editingDevice;
+      editingDevice = null;
+      devicesMsg('');
+      paintDevices();
+      keepInView(root, `[data-device-edit="${cssStr(was)}"]`);
+      return;
+    }
+    const save = hit('data-device-save');
+    if (save) {
+      await saveDeviceName(save.dataset.deviceSave);
+      return;
+    }
+    const revoke = hit('data-revoke');
+    if (revoke) {
+      // the first tap only arms — no repaint, or the armed node is gone
+      if (!twoTapConfirm(revoke, 'Tap again to revoke', 'Revoke this device')) return;
+      revoke.disabled = true;
+      try {
+        await revokeDevice(gid, revoke.dataset.revoke);
+        editingDevice = null;
+        devicesMsg('Device revoked.');
+        await renderDevices();
+      } catch (err) {
+        revoke.disabled = false;
+        devicesMsg(syncErrorText(err, 'Could not revoke'));
+      }
+    }
+  });
+  // Enter in the name field saves — the keyboard's "done" key
+  devicesBody?.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.target?.id !== 'sync-device-name') return;
+    e.preventDefault?.();
+    saveDeviceName(editingDevice);
+  });
 
   const discoverEl = root.querySelector('#sync-discover');
   const renderDiscover = async () => {

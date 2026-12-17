@@ -1183,6 +1183,26 @@ export async function revokeDevice(gid, hash) {
   if (!res.ok && res.status !== 204) throw new SyncFail('error', `HTTP ${res.status}`);
 }
 
+// Renames a device for every device at once: the name lives on the server,
+// next to the token it labels (PATCH /v1/tokens/{hash}, sync-protocol.md),
+// so each device list shows it with its next load. → the renamed entry as
+// the server now holds it (the server trims and caps the name, so ITS
+// answer is what gets painted). A server older than the route answers 405.
+export const DEVICE_NAME_MAX = 64;
+export async function renameDevice(gid, hash, name) {
+  const cfg = requireConfig(gid);
+  const clean = String(name ?? '').replace(/[\r\n]+/g, ' ').trim();
+  if ([...clean].length > DEVICE_NAME_MAX) throw new Error('bad-name');
+  const res = await tokenApi(cfg, 'PATCH', `/v1/tokens/${encodeURIComponent(hash)}`, { name: clean });
+  if (res.status === 404) throw new Error('unknown-device');
+  if (res.status === 405 || res.status === 501) throw new Error('rename-unsupported');
+  if (res.status === 400 || res.status === 413) throw new Error('bad-name');
+  if (!res.ok) throw new SyncFail('error', `HTTP ${res.status}`);
+  const entry = await res.json();
+  if (!entry || typeof entry !== 'object' || entry.hash !== hash) throw new SyncFail('error', 'bad-response');
+  return entry;
+}
+
 // The account's blobs that no local gym maps to yet (via remoteId).
 export async function listRemoteGyms(gid) {
   const cfg = requireConfig(gid);
