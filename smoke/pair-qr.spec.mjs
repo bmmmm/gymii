@@ -160,7 +160,10 @@ test("camera app: A's QR opens gymii on B, which pairs without a tap", async ({ 
   await pairedWithAs(b);
   await expect(b).toHaveURL(/#settings$/); // the credential left the URL
   // the overview on B: both devices, without a tap; the invite was retired
-  await expect(b.locator('#sync-devices-body')).toContainText('this device');
+  // which one am I holding: badged, and first whatever the server's order
+  await expect(b.locator('.device.self .device-badge')).toHaveText('This device');
+  await expect(b.locator('.device').first()).toHaveClass(/\bself\b/);
+  await expect(b.locator('.device.self')).toHaveCount(1);
   await expect(b.locator('#sync-devices-body')).toContainText('first phone');
   await expect(b.locator('#sync-devices-body')).toContainText('2 devices on this account');
   // A still shows the pairing code — "Done" is its way out (it used to stay
@@ -174,11 +177,11 @@ test("camera app: A's QR opens gymii on B, which pairs without a tap", async ({ 
   await expect(a.locator('#sync-show-code')).toBeVisible();
   await expect(a.locator('#sync-devices-body')).toContainText('2 devices on this account');
   // B names itself; the name lives on the server, so A reads it too
-  await b.locator('.device', { hasText: 'this device' }).getByRole('button', { name: /^Edit/ }).click();
+  await b.locator('.device.self').getByRole('button', { name: /^Edit/ }).click();
   await expect(b.locator('#sync-device-name')).toBeFocused();
   await b.locator('#sync-device-name').fill('Gym phone');
   await b.locator('#sync-device-name').press('Enter');
-  await expect(b.locator('#sync-devices-body')).toContainText('Gym phone · this device');
+  await expect(b.locator('#sync-devices-body')).toContainText('Gym phone This device');
   await expect(b.locator('#sync-device-name')).toHaveCount(0);
   await a.locator('#sync-devices-refresh').click();
   await expect(a.locator('#sync-devices-body')).toContainText('Gym phone');

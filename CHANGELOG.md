@@ -5,6 +5,13 @@ the `APP_VERSION` it went out as where it had one (Settings shows the
 installed build). Moved verbatim out of TODO.md on 2026-10-23, which now
 holds open work only.
 
+## 2026-12-17d
+
+Shipped 2026-12-17 (`2026-12-17d`): **which device am I holding?**
+Connected devices now lists this device FIRST, with a "This device" badge
+and a tinted row — until now it was a " · this device" suffix somewhere in
+the list. With that row settled, the others explain themselves.
+
 ## 2026-12-17c
 
 Shipped 2026-12-17 (`2026-12-17c`): **a way out of the sync code, devices
