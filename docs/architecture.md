@@ -909,7 +909,11 @@ Templates card's browser comes back when it was open (`tplOpen`) — from
 the manifest fetched once per open (`tplManifest`; "Load template…"
 fetches afresh), and its panel is wired ONCE per node (`dataset.wired`,
 delegated click/change): a second click listener from a second fill
-armed AND confirmed a template in one tap. FLOOR SIZE: the width/height
+armed AND confirmed a template in one tap. The two-tap guard protects a
+layout: a gym with no machine and no shape loads on the FIRST tap
+(`nothingToLose`), and the panel's note drops its "replaces the current
+layout" there. A load ends at the top of the page (`apply`), not at the
+foot of the new gym where the Templates card is. FLOOR SIZE: the width/height
 steppers (and the card's Number) are `numberStepper`s — a `<label for>`
 BESIDE the stepper, never a `<label>` around it, which handed a tap on
 the text to the "−" button; each ± carries an aria-label ("Decrease
@@ -934,7 +938,18 @@ UA's `[hidden]`, so the button and the filtered chips stayed visible).
 Typed text lands on an existing spelling (`matchBrand`); picking or typing
 the gym's own brand deletes the machine's field — absent, never a copy;
 a machine that already carries the gym's brand by name reads as the gym's
-(`ownBrand`). MUSCLES: one chip row
+(`ownBrand`). THE NUMBER (`changeNum`, the card's
+stepper and a list row's field): a TYPED number that another machine has
+is refused, with a line saying whose it is. A ± STEP instead walks on to
+the next free number in its direction (`stepDir`, set by a capture-phase
+click listener on `props` — ui.js's document-level stepper handler raises
+`change` synchronously inside that click — and cleared right after): in a
+gym numbered 1–17 every step used to land on a neighbour and be refused.
+Below #1 there is nothing free, so "−" stays put. A DEFAULT LABEL
+("Machine 7", what `addItem` gives) selects itself on focus — one
+delegated `focusin` on `props` for the card's `#m-label` and the list's
+label fields — so the first key replaces it; a label somebody typed keeps
+its caret. MUSCLES: one chip row
 per `MUSCLE_REGIONS` entry (`.chip-group`), muscles outside the pick list
 (an imported template's vocabulary) get an "Other" row so they stay
 toggleable. SET GOAL: the card's "Sets per visit" number field `#m-sets`
@@ -987,7 +1002,8 @@ link's href and `hidden` by hand.
 Find-by-number row (on the page under its header, in the editor under the
 plan, hidden there while something is selected — the item bar names it):
 a hit selects the machine (props open) and pulses it via `highlightId`; the next pointerdown on
-the map clears the pulse. `focusMachine(id)` is the in-memory handoff
+the map clears the pulse, and so does the Move chip (`toggleMove`) — the
+pulse dims every other machine, exactly the ones to steer around. `focusMachine(id)` is the in-memory handoff
 for the log screen's ✏️ button (same pattern as train's
 `openPlanBuilder`): the next `renderGym()` consumes it — selects the
 machine and pulses it via the same find mechanism, silently dropping a

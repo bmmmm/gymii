@@ -5,6 +5,24 @@ the `APP_VERSION` it went out as where it had one (Settings shows the
 installed build). Moved verbatim out of TODO.md on 2026-10-23, which now
 holds open work only.
 
+## 2026-12-17f
+
+Shipped 2026-12-17 (`2026-12-17f`): **the Gym screen, first pass — five
+things that got in the way.** Played through on a 320px and a 390px phone
+and on a desktop window. **Edit all machines** fits a small phone: every
+field of a row stuck 77px out of it at 320px and was cut off by the card
+(7px at 390px). The machine **Number**'s − and + now walk on to the next
+free number — in a gym numbered without gaps every single step landed on
+a neighbour and was refused; a number you TYPE is still taken exactly,
+and refused when another machine has it. A label nobody chose
+("Machine 7") selects itself when you tap it, so the first key replaces
+it. On the floor plan, **Move** ends the "find #N" pulse that kept every
+other machine dimmed while you steered around them. And a gym with
+nothing on it loads a ready-made one on the FIRST tap — "Tap again to
+replace current layout" guarded a layout that did not exist; after a
+load the page shows the new gym from the top, and the library says what
+its buttons are.
+
 ## 2026-12-17e
 
 Shipped 2026-12-17 (`2026-12-17e`): **paste the answer, not just the
