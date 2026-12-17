@@ -1022,8 +1022,13 @@ hidden stops it — the camera light never outlives the view. The loop
 decodes the centred square of the video (≤ 720 px, every 120 ms after the
 previous decode), the same square the preview shows (`object-fit:
 cover`). A gymii code — `pairCodeFrom`: the bare code or a `#pair=` link —
-fills `#sync-code` and says "tap Pair": never auto-pairs, exactly like a
-scanned link. Another QR keeps it looking, with a hint; the camera's
+fills `#sync-code` and presses `#sync-pair` itself: the scan IS the
+pairing (2026-12-17 — a phone that had lost its gym needed the extra tap
+explained to it). Pair's own path still decides: an empty gym merges at
+once, a gym holding records unfolds the choice, a bad code is a message.
+A scanned `#pair=` LINK (the camera app, below) still never auto-pairs —
+whoever sends a link chose its server, the in-app scan is the user's own
+act inside the Sync card. Another QR keeps it looking, with a hint; the camera's
 refusals (`NotAllowedError`, `NotReadableError`, anything else = no
 camera) are messages that fold the panel. smoke/scan.spec.mjs stands a
 `canvas.captureStream()` in for the camera.

@@ -108,9 +108,16 @@ const inAppleBrowserTab = () => globalThis.navigator?.standalone === false;
 // which the camera app can never open (above), and the short way from the
 // QR `gymii-cli invite` prints in a terminal. Decoding is js/qrscan.js,
 // hand-written: Safari has no BarcodeDetector. getUserMedia only exists in
-// a secure context, so the button only renders where it can work. Never
-// auto-pairs: a scan fills the field, the user reads the server and taps
-// Pair — exactly like a scanned #pair= link.
+// a secure context, so the button only renders where it can work. A scan
+// IS the pairing: it fills the field and presses Pair itself — the user
+// pointed this device's camera at the code from inside the Sync card, so
+// asking again for the same intent was one tap of friction too many (an
+// iPhone user who lost a gym does not need a second step to get it back).
+// Pair's own path still decides what pairing means: an empty gym merges at
+// once, a gym holding records unfolds the merge/separate/replace choice,
+// and a bad code is a message. A scanned #pair= LINK (the camera app) still
+// never auto-pairs: whoever sends a link chose its server, not the user
+// (docs/sync-protocol.md § threat model).
 const SCAN_EVERY_MS = 120;
 const SCAN_SIDE = 720; // px square handed to the decoder: more costs time, less costs reach
 
@@ -218,9 +225,10 @@ async function startScan(root) {
       }
       const code = text === null ? null : pairCodeFrom(text);
       if (code) {
-        endScan(root, 'Sync code scanned — check it and tap Pair.');
+        endScan(root, 'Sync code scanned — pairing…');
         root.querySelector('#sync-code').value = code;
         keepInView(root, '#sync-pair');
+        root.querySelector('#sync-pair').click();
         return;
       }
       if (text !== null) {
@@ -356,13 +364,14 @@ async function refreshBackupCheck(gid) {
 // away: this string is the account. The unencrypted variant warns about the
 // right thing — there is no key, but the code still opens the account.
 // A code too long for the QR (a long server URL) says so: an empty box
-// under "Scan with the other device's camera" was a dead end.
+// under the scan instructions was a dead end.
 const qrBlock = (code) => {
   try {
     return `<div class="sync-qr">${qrSvg(pairUrl(code))}</div>
-  <p class="muted">Scan with the other device's camera — it opens gymii in the
-    browser with the code already filled in. Or copy the text below: gymii on an
-    iPhone's Home Screen keeps its own data apart from Safari, so paste it there.</p>`;
+  <p class="muted">On the other device, open gymii → Settings → Sync → "Scan QR code"
+    and point it here — it pairs at once. Its camera app works too, but opens gymii
+    in the browser: gymii on an iPhone's Home Screen keeps its own data apart from
+    Safari, so scan from inside the app there, or copy the text below and paste it.</p>`;
   } catch {
     return `<p class="muted">${SYNC_ERRORS['qr-overflow']}</p>`;
   }
@@ -475,7 +484,7 @@ function syncCard(gym, shownCode, shownQr) {
         </div>` : ''}
       </div>
       <p class="muted">Pairing joins this gym to a device that already syncs — paste the
-        code that device showed you, or scan its QR. ${held
+        code that device showed you, or scan its QR — a scan pairs at once. ${held
     ? 'This gym already holds records, so Pair asks first whether to merge them.'
     : 'Both sides then merge into one history.'}</p>
     </section>`;
@@ -559,9 +568,9 @@ function renderSettingsView(root) {
     <section class="card" id="sync-handover">
       <h2>Sync code received</h2>
       <p class="muted">The camera opened gymii in the browser. gymii on your Home Screen
-        keeps its own data, apart from the browser's — to pair that one, copy the code,
-        open gymii from the Home Screen and paste it under Settings → Sync →
-        "Have a sync code?".</p>
+        keeps its own data, apart from the browser's — to pair that one, open gymii from
+        the Home Screen and tap Settings → Sync → "Scan QR code": a scan there pairs at
+        once. Or copy the code and paste it there under "Have a sync code?".</p>
       <code class="synccode">${esc(scanned)}</code>
       <button id="sync-handover-copy" class="btn btn-primary">Copy sync code</button>
       <p id="sync-handover-msg" class="muted" role="status"></p>

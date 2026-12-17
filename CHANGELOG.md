@@ -5,6 +5,19 @@ the `APP_VERSION` it went out as where it had one (Settings shows the
 installed build). Moved verbatim out of TODO.md on 2026-10-23, which now
 holds open work only.
 
+## 2026-12-17
+
+Shipped 2026-12-17 (`2026-12-17`): **a scan pairs.** Settings → Sync →
+"Scan QR code" no longer stops at a filled field with "tap Pair" — the
+scan presses Pair itself. An empty gym is paired and synced at once; a
+gym that already holds records still unfolds Merge both / Keep separate /
+Replace first. The trigger was an iPhone whose Safari storage was wiped:
+the camera app opened the link in Safari, whose storage the Home Screen
+app does not share, and the way back took copy, switch and paste. The QR's
+caption and the hand-over card now point at the in-app scanner. A pairing
+LINK opened by the camera app still never pairs by itself (its sender
+chose the server). Pinned in `smoke/scan.spec.mjs` against a fake server.
+
 ## 2026-12-09
 
 Shipped 2026-12-09 (`2026-12-09`): a bug hunt across every module, each
