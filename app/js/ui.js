@@ -71,6 +71,38 @@ export function initSteppers() {
   });
 }
 
+// A keyboard on the desk, handled ONCE for every screen (delegated, like
+// the steppers): nothing here is a second way to do a thing — each key
+// presses the control that is already on screen.
+//   Escape      closes an overlay, else leaves a field, else goes back
+//               (the innermost visible `.back-row`)
+//   ↑ / ↓       in a stepper field: its own + and − (the field may be
+//               armed and empty — the buttons know how to read it)
+//   Enter       in a stepper field of the log form: log the set
+export function initKeyboard() {
+  document.addEventListener('keydown', (e) => {
+    if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return;
+    const el = e.target;
+    const stepper = el?.closest?.('.stepper');
+    if (e.key === 'Escape') {
+      const overlay = document.querySelector('.overlay');
+      if (overlay) { overlay.click(); return; }
+      if (el?.matches?.('input, textarea, select')) { el.blur(); return; }
+      const backs = [...document.querySelectorAll('#view .back-row')].filter((b) => b.offsetParent !== null);
+      backs.pop()?.click();
+    } else if (stepper && el.matches('input') && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+      e.preventDefault();
+      stepper.querySelector(e.key === 'ArrowUp' ? '.step-up' : '.step-down')?.click();
+    } else if (stepper && el.matches('input') && e.key === 'Enter') {
+      const log = el.closest('[data-focus-context]')?.querySelector('#log-set');
+      if (!log) return;
+      e.preventDefault();
+      el.blur(); // an armed field takes its value back, a typed one commits
+      log.click();
+    }
+  });
+}
+
 // Numeric inputs arm for overwrite on focus: the current value moves into
 // the placeholder — greyed out as "(40)" for orientation — so the number
 // pad starts on an empty field instead of appending digits to the old

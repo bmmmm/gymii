@@ -30,6 +30,9 @@
   <main id="view"></main>
   <nav id="tabbar">
     <a href="#train" data-tab="train"><span class="tab-icon">🏋️</span><span class="tab-label">Train</span></a>
+    <!-- the Gym: a rail entry in a desktop window only — on a phone it is a
+         tile of the Train hub, and a fifth tab would crowd the bar -->
+    <a href="#gym" data-tab="gym" class="rail-only"><span class="tab-icon">🗺️</span><span class="tab-label">Gym</span></a>
     <a href="#history" data-tab="history"><span class="tab-icon">📅</span><span class="tab-label">History</span></a>
     <a href="#ai" data-tab="ai"><span class="tab-icon">✨</span><span class="tab-label">AI</span></a>
     <a href="#settings" data-tab="settings"><span class="tab-icon">⚙️<span id="sync-badge" class="tab-badge" hidden></span></span><span class="tab-label">Settings</span></a>

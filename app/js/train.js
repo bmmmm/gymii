@@ -1242,38 +1242,11 @@ function overviewButton(active, layout) {
     ? ` <span class="sub">${trained}/${total} muscles</span>` : ''}</button>`;
 }
 
-function renderOverview(root, layout, active, message = '') {
-  const s = getSettings();
-  const sets = workoutSetCount(active);
-  const mins = minsBetween(active.startedAt, Date.now());
-
-  // Session progress by muscle: one bar row per muscle of the gym, its
-  // length the sets this workout against the busiest muscle (a secondary
-  // set ½), read live from the layout (entries don't snapshot muscles;
-  // deleted machines contribute none). The rows double as navigation —
-  // tapping one drives the picker's muscle filter below.
-  const progress = muscleProgress(active, layout);
-
-  // Name suggestions: what was actually trained (one id per logged set,
-  // so the dominant region wins) plus the names already in use. Offered as
-  // a compact edit row above Finish rather than a leading card — naming is
-  // optional bookkeeping, and this is the screen you pass through on the
-  // way out, so it costs a tap, not a step.
-  const nameChips = nameChipsFor(
-    active.entries.flatMap((e) => e.sets.map(() => e.machineId)), layout);
-
-  // The locker number is a start-of-workout errand: you note it once, on
-  // the way in — usually on the first machine's log screen, which asks the
-  // same question. Once the first set is logged (or the ask was skipped
-  // there) the screen belongs to the next machine and the next reps, so the
-  // card collapses into one row above Finish — still reachable (and the
-  // input identical), just no longer in the way of the thing being done.
-  const lockerInput = `<div class="row">
-        <input id="locker-num" type="text" inputmode="numeric" placeholder="Locker #"
-          value="${esc(active.locker ?? '')}">
-      </div>`;
-  const lockerLeads = !sets && !active.lockerDismissed;
-
+// The workout's exercises as tappable rows — the overview's card, and the
+// log screen's side column in a desktop window. `here` marks the block
+// being logged. One builder, one wiring: a twin block, an unbound slot and
+// a deleted machine read the same in both places.
+function planRows(active, layout, s, here = -1) {
   // the card header counts the rows below ("2 of 5 done")
   let rowCount = 0;
   let doneCount = 0;
@@ -1308,7 +1281,7 @@ function renderOverview(root, layout, active, message = '') {
     const sub = [variantStr(slot), twin ? targetStr(slot.target, entryKind(machine), s) : ''].filter(Boolean).join(' · ');
     rowCount += 1;
     if (done) doneCount += 1;
-    return `<button class="plan-row" data-i="${i}" ${machine ? '' : 'disabled'}>
+    return `<button class="plan-row${i === here ? ' here' : ''}" data-i="${i}" ${machine ? '' : 'disabled'}>
       <span class="machine-badge sm">${esc(num)}</span>
       <span class="machine-icon" aria-hidden="true">${machineIcon(machine ?? entries[0])}</span>
       <span class="plan-label">${esc(label)}${sub
@@ -1316,6 +1289,61 @@ function renderOverview(root, layout, active, message = '') {
       <span class="plan-status${done ? ' done' : ''}">${esc(status)}</span>
     </button>`;
   }).join('');
+  return { rows, rowCount, doneCount };
+}
+
+function wirePlanRows(scope, root, active) {
+  scope.querySelectorAll('.plan-row').forEach((row) => {
+    row.addEventListener('click', () => {
+      const i = parseInt(row.dataset.i, 10);
+      const slot = active.plan[i];
+      if (!slot.machineId) { // unbound — ask which machine before logging
+        active.binding = i;
+        saveActive(active);
+        renderTrain(root);
+        return;
+      }
+      // exactly THIS row's block: of two twins the triple names neither
+      switchMachine(active, slot.machineId, slot.exercise, { ...slotGrip(slot), slot: i });
+      saveActive(active);
+      renderTrain(root);
+    });
+  });
+}
+
+function renderOverview(root, layout, active, message = '') {
+  const s = getSettings();
+  const sets = workoutSetCount(active);
+  const mins = minsBetween(active.startedAt, Date.now());
+
+  // Session progress by muscle: one bar row per muscle of the gym, its
+  // length the sets this workout against the busiest muscle (a secondary
+  // set ½), read live from the layout (entries don't snapshot muscles;
+  // deleted machines contribute none). The rows double as navigation —
+  // tapping one drives the picker's muscle filter below.
+  const progress = muscleProgress(active, layout);
+
+  // Name suggestions: what was actually trained (one id per logged set,
+  // so the dominant region wins) plus the names already in use. Offered as
+  // a compact edit row above Finish rather than a leading card — naming is
+  // optional bookkeeping, and this is the screen you pass through on the
+  // way out, so it costs a tap, not a step.
+  const nameChips = nameChipsFor(
+    active.entries.flatMap((e) => e.sets.map(() => e.machineId)), layout);
+
+  // The locker number is a start-of-workout errand: you note it once, on
+  // the way in — usually on the first machine's log screen, which asks the
+  // same question. Once the first set is logged (or the ask was skipped
+  // there) the screen belongs to the next machine and the next reps, so the
+  // card collapses into one row above Finish — still reachable (and the
+  // input identical), just no longer in the way of the thing being done.
+  const lockerInput = `<div class="row">
+        <input id="locker-num" type="text" inputmode="numeric" placeholder="Locker #"
+          value="${esc(active.locker ?? '')}">
+      </div>`;
+  const lockerLeads = !sets && !active.lockerDismissed;
+
+  const { rows, rowCount, doneCount } = planRows(active, layout, s);
 
   // the Minimal switch again: a running workout is never on the hub, and
   // without it here a workout continued in the full view could not go back
@@ -1329,6 +1357,7 @@ function renderOverview(root, layout, active, message = '') {
     const tally = targetTally(active, layout, s);
     return tally.total ? ` · ${esc(`${tally.hit}/${tally.total}`)} target sets` : '';
   })()}</p>
+    <div class="cols"><div class="col">
     ${lockerLeads ? `
     <section class="card">
       <h2>Locker</h2>
@@ -1347,6 +1376,7 @@ function renderOverview(root, layout, active, message = '') {
         ${muscleCardHtml(progress, s.muscleFold === 'shown')}
       </div>
     </section>` : ''}
+    </div><div class="col">
     <section class="card">
       <h2>Add machine</h2>
       <div id="picker"></div>
@@ -1370,7 +1400,8 @@ function renderOverview(root, layout, active, message = '') {
       <summary>🔒 ${active.locker ? esc(active.locker) : 'Locker'}</summary>
       ${lockerInput}
     </details>`}
-    <button id="finish" class="btn">Finish workout</button>`;
+    <button id="finish" class="btn">Finish workout</button>
+    </div></div>`;
 
   root.querySelector('#workout-name').addEventListener('change', (e) => {
     active.name = e.target.value.trim();
@@ -1393,22 +1424,7 @@ function renderOverview(root, layout, active, message = '') {
     saveActive(active);
   });
 
-  root.querySelectorAll('.plan-row').forEach((row) => {
-    row.addEventListener('click', () => {
-      const i = parseInt(row.dataset.i, 10);
-      const slot = active.plan[i];
-      if (!slot.machineId) { // unbound — ask which machine before logging
-        active.binding = i;
-        saveActive(active);
-        renderTrain(root);
-        return;
-      }
-      // exactly THIS row's block: of two twins the triple names neither
-      switchMachine(active, slot.machineId, slot.exercise, { ...slotGrip(slot), slot: i });
-      saveActive(active);
-      renderTrain(root);
-    });
-  });
+  wirePlanRows(root, root, active);
 
   const picker = machinePicker(root.querySelector('#picker'), layout, (machineId) => {
     if (!active.plan.some((p) => p.machineId === machineId)) {
@@ -2028,7 +2044,13 @@ function renderLog(root, layout, active, reveal = null, message = '') {
         <button type="button" id="grip-custom-add" class="btn btn-inline">Add</button>
       </div>` : '';
 
+  // A desktop window has room for the whole workout beside the form: the
+  // overview's exercise rows, the block being logged marked. Hidden on a
+  // phone (`.log-side`), where the overview is one tap away instead.
+  const side = planRows(active, layout, s, slotIdx);
+
   root.innerHTML = `
+    <div class="cols"><div class="col">
     <div class="log-top">
       <button type="button" id="log-back" class="back-row">‹ Workout</button>
       <div class="head-actions">
@@ -2191,7 +2213,15 @@ function renderLog(root, layout, active, reveal = null, message = '') {
           ${esc(nextUnbound.name)} <span class="sub">tap to say which machine</span></button>
         <button id="change-machine" class="btn">Change machine / overview</button>`
       : overviewButton(active, layout)}
+    </div>${side.rowCount ? `<aside class="col log-side">
+      <section class="card">
+        <h2>Exercises <span class="muted">${side.doneCount} of ${side.rowCount} done</span></h2>
+        ${side.rows}
+      </section>
+    </aside>` : ''}</div>
   `;
+  const sideEl = root.querySelector('.log-side');
+  if (sideEl) wirePlanRows(sideEl, root, active);
 
   root.querySelector('#exercise-chips')?.addEventListener('click', (e) => {
     const chip = e.target.closest('.chip');

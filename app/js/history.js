@@ -182,13 +182,16 @@ function renderWorkoutsScreen(root, ctx) {
     <button type="button" id="hist-back" class="back-row">‹ History</button>
     <h1>Workouts</h1>
     ${nameChipsHtml(ctx.named)}
+    <div class="cols"><div class="col side-stick">
     ${heatmapCardHtml(ctx)}
+    </div><div class="col">
     <section class="card">
       ${nameFilter || muscleFilter ? `<p class="muted list-filter">Showing: ${
     [nameFilter, muscleFilter].filter(Boolean).map(esc).join(' · ')}</p>` : ''}
       <div id="workout-list"></div>
     </section>
-    ${pastCardHtml()}`;
+    ${pastCardHtml()}
+    </div></div>`;
   root.querySelector('#hist-back').addEventListener('click', () => {
     screen = 'overview';
     renderHistory(root);
