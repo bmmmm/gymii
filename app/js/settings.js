@@ -115,13 +115,17 @@ const inAppleBrowserTab = () => globalThis.navigator?.standalone === false;
 // iPhone user who lost a gym does not need a second step to get it back).
 // Pair's own path still decides what pairing means: an empty gym merges at
 // once, a gym holding records unfolds the merge/separate/replace choice,
-// and a bad code is a message. A scanned #pair= LINK (the camera app) still
-// never auto-pairs: whoever sends a link chose its server, not the user
-// (docs/sync-protocol.md § threat model).
+// and a bad code is a message. A #pair= link from the camera app pairs the
+// same way (the bottom of renderSettingsView), except in an Apple browser
+// tab — see inAppleBrowserTab — and so does "Paste sync code".
 const SCAN_EVERY_MS = 120;
 const SCAN_SIDE = 720; // px square handed to the decoder: more costs time, less costs reach
 
 const canScan = () => typeof globalThis.navigator?.mediaDevices?.getUserMedia === 'function';
+// "Paste sync code": the one-tap end of the iPhone hand-over (copy in the
+// Safari tab, paste in the Home Screen app). readText needs a secure
+// context and a tap; Safari answers it with its own Paste bubble.
+const canPaste = () => typeof globalThis.navigator?.clipboard?.readText === 'function';
 
 /**
  * The sync code inside a scanned text: the bare code, or a pairing link
@@ -340,6 +344,22 @@ export function backupHint(list, now = Date.now()) {
 const BACKUP_CHECK_MS = 10 * 60000;
 const backupCheck = new Map(); // gid → { at, list | null }
 
+// Every token on the account, always on the card — the overview of what
+// is connected (the user asked for it in plain sight, not behind a fold).
+// Painted from the same cached answer as the backup hint, so a re-render
+// costs no request; "Refresh device list" asks the server again.
+function devicesHtml(list) {
+  if (!Array.isArray(list)) return '<p class="muted">Loading the list from the server…</p>';
+  return list.map((d) => `
+        <div class="spread">
+          <span>${esc(d.name || '(unnamed)')}${d.kind === 'backup' ? ' · backup' : ''}${d.self ? ' · this device' : ''}
+            <span class="muted">· ${seenText(d)}</span></span>
+          ${d.self ? '' : `<button class="btn btn-inline btn-danger" data-revoke="${esc(d.hash)}">Revoke</button>`}
+        </div>`).join('')
+    + `<p class="muted">${list.length} device${list.length === 1 ? '' : 's'} on this account. Revoking one`
+    + ' invalidates its token — its next sync is refused. This device disconnects via "Turn off sync" instead.</p>';
+}
+
 const backupHintHtml = (gid) => {
   const text = backupHint(backupCheck.get(gid)?.list);
   return text ? `<p class="hint">${esc(text)}</p>` : '';
@@ -388,6 +408,13 @@ const codeBlock = (code, plain, withQr) => `
     It is the only key to this gym's encrypted data: anyone who has it can read the
     sync, nobody without it can (not whoever runs the server, not us). Lose every
     paired device and the code, and the data is gone. There is no recovery.`}</div>`;
+
+// The host a code joins, for the result line ("sync.example.org"); the raw
+// server string where it is no URL — the line must never throw.
+function serverName(code) {
+  const { server } = describeSyncCode(code);
+  try { return new URL(server).host || server; } catch { return server; }
+}
 
 // What the active gym already holds, as a phrase ("3 workouts and 1 plan")
 // — '' for a gym with nothing in it, which pairing merges without asking.
@@ -475,6 +502,7 @@ function syncCard(gym, shownCode, shownQr) {
           <button id="sync-pair" class="btn btn-inline">Pair</button>
         </div>
         ${held ? pairChoice(gym, held) : ''}
+        ${canPaste() ? '<button id="sync-paste" class="btn">Paste sync code</button>' : ''}
         ${canScan() ? `<button id="sync-scan" class="btn">Scan QR code</button>
         <div id="sync-scanner" class="sync-scanner" hidden>
           <video id="sync-scan-video" autoplay playsinline muted aria-label="Camera"></video>
@@ -519,10 +547,10 @@ function syncCard(gym, shownCode, shownQr) {
       <p class="muted">"Pair another device" mints that device its own token —
         revoking one later never cuts off the others. "Show sync code" re-shows
         THIS device's code.</p>
-      <details id="sync-devices"><summary>Devices</summary>
-        <div id="sync-devices-body"><p class="muted">Open to load the list from
-          the server.</p></div>
-      </details>
+      <div id="sync-devices" class="field-block"><span>Connected devices</span>
+        <div id="sync-devices-body">${devicesHtml(backupCheck.get(gym.id)?.list)}</div>
+        <button id="sync-devices-refresh" class="btn">Refresh device list</button>
+      </div>
       <details id="sync-discover"><summary>Other gyms on this server</summary>
         <div id="sync-discover-body"><p class="muted">Open to check the server
           for gyms this device does not have yet.</p></div>
@@ -567,10 +595,11 @@ function renderSettingsView(root) {
     ${handOver ? `
     <section class="card" id="sync-handover">
       <h2>Sync code received</h2>
-      <p class="muted">The camera opened gymii in the browser. gymii on your Home Screen
-        keeps its own data, apart from the browser's — to pair that one, open gymii from
-        the Home Screen and tap Settings → Sync → "Scan QR code": a scan there pairs at
-        once. Or copy the code and paste it there under "Have a sync code?".</p>
+      <p class="muted">The camera opened gymii in Safari, but gymii on your Home Screen
+        keeps its own data, apart from Safari's — iOS lets no link reach it. Copy the
+        code, open gymii from the Home Screen and tap Settings → Sync → "Paste sync
+        code": it pairs at once. Next time, scan from inside that app ("Scan QR code")
+        and skip this step.</p>
       <code class="synccode">${esc(scanned)}</code>
       <button id="sync-handover-copy" class="btn btn-primary">Copy sync code</button>
       <p id="sync-handover-msg" class="muted" role="status"></p>
@@ -929,7 +958,9 @@ function renderSettingsView(root) {
       // records are still on their way, and the message must not say otherwise
       const done = sync.status === 'synced';
       const lead = {
-        merge: 'Paired.',
+        // the server by name: a scan pairs without a Pair tap, so this line
+        // is where the user first reads where the gym now syncs to
+        merge: `Paired with ${serverName(raw)}.`,
         separate: `Paired as a new gym — "${activeGym.name}" stays as it was, unsynced.${done ? ''
           : ' The synced records arrive with the next sync that works.'}`,
         replace: done ? 'Paired — this gym now holds the synced data; the backup downloaded first.'
@@ -946,8 +977,8 @@ function renderSettingsView(root) {
     }
   };
 
-  const pairBtn = root.querySelector('#sync-pair');
-  pairBtn?.addEventListener('click', async () => {
+  // Pair's whole path, also run by a scanned link and by Paste (below)
+  const pairFromField = async () => {
     const raw = root.querySelector('#sync-code').value;
     if (!raw.trim()) {
       syncMsg.textContent = 'Paste the sync code from your other device first.';
@@ -979,7 +1010,8 @@ function renderSettingsView(root) {
     root.querySelector('#sync-pair-msg').textContent = '';
     root.querySelector('#sync-msg').textContent = '';
     keepInView(root, '#sync-pair-merge');
-  });
+  };
+  root.querySelector('#sync-pair')?.addEventListener('click', pairFromField);
   root.querySelector('#sync-pair-merge')?.addEventListener('click', () => pair('merge'));
   root.querySelector('#sync-pair-separate')?.addEventListener('click', () => pair('separate'));
   const replaceBtn = root.querySelector('#sync-pair-replace');
@@ -988,6 +1020,25 @@ function renderSettingsView(root) {
     if (!twoTapConfirm(replaceBtn, 'Tap again — backup first, then replace',
       "Replace this gym's data")) return null;
     return pair('replace');
+  });
+
+  // "Paste sync code": read, then exactly what a scan does
+  root.querySelector('#sync-paste')?.addEventListener('click', async () => {
+    let text;
+    try {
+      text = await navigator.clipboard.readText();
+    } catch {
+      syncMsg.textContent = 'The browser would not hand the clipboard over — paste into the field and tap Pair.';
+      return;
+    }
+    const code = pairCodeFrom(text);
+    if (!code) {
+      syncMsg.textContent = 'The clipboard holds no gymii sync code — copy it on the other device first.';
+      return;
+    }
+    root.querySelector('#sync-code').value = code;
+    syncMsg.textContent = 'Sync code pasted — pairing…';
+    await pairFromField();
   });
 
   // the scanner — both buttons exist only where canScan() rendered them
@@ -1069,6 +1120,7 @@ function renderSettingsView(root) {
   const paintBackupHint = () => {
     const el = root.querySelector('#sync-backup-hint');
     if (el) el.innerHTML = backupHintHtml(gid);
+    paintDevices();
   };
   // (the demo gym never has a sync config.) An answer that lands after a
   // gym switch must not paint this gym's line into the other gym's card.
@@ -1078,10 +1130,27 @@ function renderSettingsView(root) {
     });
   }
 
-  const devicesEl = root.querySelector('#sync-devices');
+  // the list from the cached answer, Revoke wired; a failed fetch (null)
+  // keeps what is on screen
+  function paintDevices() {
+    const body = root.querySelector('#sync-devices-body');
+    const list = backupCheck.get(gid)?.list;
+    if (!body || !Array.isArray(list)) return;
+    body.innerHTML = devicesHtml(list);
+    body.querySelectorAll?.('[data-revoke]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        if (!twoTapConfirm(btn, 'Tap again to revoke', 'Revoke')) return;
+        try {
+          await revokeDevice(gid, btn.dataset.revoke);
+          await renderDevices();
+        } catch (err) {
+          syncMsg.textContent = syncErrorText(err, 'Could not revoke');
+        }
+      });
+    });
+  }
   const renderDevices = async () => {
     const body = root.querySelector('#sync-devices-body');
-    body.innerHTML = '<p class="muted">Loading…</p>';
     try {
       const slot = backupCheck.get(gid);
       const list = await listDevices(gid);
@@ -1089,32 +1158,13 @@ function renderSettingsView(root) {
       // under the same two rules as the background refresh: never into a
       // slot sync-off emptied meanwhile, never onto another gym's card
       if (backupCheck.get(gid) === slot) backupCheck.set(gid, { at: Date.now(), list });
-      if (getGyms().activeId === gid) paintBackupHint();
-      body.innerHTML = list.map((d) => `
-        <div class="spread">
-          <span>${esc(d.name || '(unnamed)')}${d.kind === 'backup' ? ' · backup' : ''}${d.self ? ' · this device' : ''}
-            <span class="muted">· ${seenText(d)}</span></span>
-          ${d.self ? '' : `<button class="btn btn-inline btn-danger" data-revoke="${esc(d.hash)}">Revoke</button>`}
-        </div>`).join('')
-        + '<p class="muted">Revoking a device invalidates its token — its next sync is refused. '
-        + 'This device disconnects via "Turn off sync" instead.</p>';
-      body.querySelectorAll('[data-revoke]').forEach((btn) => {
-        btn.addEventListener('click', async () => {
-          if (!twoTapConfirm(btn, 'Tap again to revoke', 'Revoke')) return;
-          try {
-            await revokeDevice(gid, btn.dataset.revoke);
-            await renderDevices();
-          } catch (err) {
-            syncMsg.textContent = syncErrorText(err, 'Could not revoke');
-          }
-        });
-      });
+      if (getGyms().activeId === gid && backupCheck.get(gid)?.list === list) paintBackupHint();
     } catch (err) {
       body.innerHTML = `<p class="muted">${esc(syncErrorText(err, 'Could not load devices'))}</p>`;
     }
   };
   // returns the promise so the logic tests can await the load
-  devicesEl?.addEventListener('toggle', () => (devicesEl.open ? renderDevices() : null));
+  root.querySelector('#sync-devices-refresh')?.addEventListener('click', () => renderDevices());
 
   const discoverEl = root.querySelector('#sync-discover');
   const renderDiscover = async () => {
@@ -1194,7 +1244,7 @@ function renderSettingsView(root) {
       const msg = root.querySelector('#sync-handover-msg');
       try {
         await navigator.clipboard.writeText(scanned);
-        msg.textContent = 'Copied — now open gymii from your Home Screen and paste it under Sync.';
+        msg.textContent = 'Copied — now open gymii from your Home Screen: Settings → Sync → "Paste sync code".';
       } catch {
         msg.textContent = 'Clipboard blocked by the browser — select the code above and copy it by hand.';
       }
@@ -1202,9 +1252,14 @@ function renderSettingsView(root) {
   }
 
   // A scanned #pair= link parked its code (app.js), taken over at the top —
-  // consume it into the pairing field, or say plainly why it cannot pair
-  // right now. Never auto-pair: the user sees which server the code names,
-  // then taps Pair.
+  // pair with it at once, or say plainly why it cannot pair right now.
+  // Pair's own path decides what that means (an empty gym merges, records
+  // unfold the choice, which names the server; the result line names it
+  // too). Not in an Apple browser tab: the user almost always means the
+  // Home Screen app there, and pairing the tab would REDEEM an invite —
+  // its token retired, the code dead before it reaches the app. There it
+  // only fills the field; the hand-over card leads. (2026-12-17: the user
+  // decided a camera scan pairs — docs/sync-protocol.md § threat model.)
   if (scanned) {
     if (activeGym.demo) {
       root.querySelector('#data-msg').textContent = 'The demo gym never syncs — switch to a real gym and scan again.';
@@ -1212,10 +1267,15 @@ function renderSettingsView(root) {
       root.querySelector('#sync-msg').textContent = 'This gym already syncs. Switch to another gym (or add one) and scan the code again.';
     } else {
       root.querySelector('#sync-code').value = scanned;
-      root.querySelector('#sync-msg').textContent = 'Sync code received — check it and tap Pair.';
-      // with the hand-over card on top, the route's scroll reset already
-      // shows the card; jumping down to Pair would hide it
-      if (!handOver) keepInView(root, '#sync-pair');
+      if (handOver) {
+        // the route's scroll reset already shows the card; jumping down to
+        // Pair would hide it
+        root.querySelector('#sync-msg').textContent = 'Sync code received — tap Pair to use gymii here in Safari instead.';
+      } else {
+        root.querySelector('#sync-msg').textContent = 'Sync code received — pairing…';
+        keepInView(root, '#sync-pair');
+        pairFromField();
+      }
     }
   }
 }
