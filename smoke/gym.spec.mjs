@@ -35,6 +35,26 @@ test('the machine list editor holds 44px targets, 16px fields, no sideways scrol
   expect(sticksOut, 'controls reaching past their row at 320px').toEqual([]);
 });
 
+test('the Machines card lists the machines; a row opens its card and the way back returns', async ({ page }) => {
+  await page.goto('/#gym');
+  await expect(page.locator('#machine-overview .mach-row')).toHaveCount(8);
+  await holdsTheRules(page, 'the folded overview');
+  await page.locator('#overview-all').click();
+  await expect(page.locator('#machine-overview .mach-row')).toHaveCount(17);
+  await holdsTheRules(page, 'the whole overview');
+  // a long label ellipsizes inside its row instead of widening it
+  const wide = await page.evaluate(() => [...document.querySelectorAll('.mach-row')]
+    .filter((r) => r.scrollWidth > r.clientWidth + 1).length);
+  expect(wide, 'rows wider than the card').toBe(0);
+  const row = page.locator('#machine-overview .mach-row').nth(11);
+  const label = await row.locator('.mach-label').textContent();
+  await row.click();
+  await expect(page.locator('#m-label')).toHaveValue(label);
+  expect(await page.evaluate(() => document.querySelector('#view').scrollTop), 'the card opens at its top').toBe(0);
+  await page.locator('#props-close').click();
+  await expect(page.locator('#machine-overview .mach-row')).toHaveCount(17);
+});
+
 test('the machine card\'s brand fold-out holds the same rules', async ({ page }) => {
   await page.goto('/#history');
   await page.evaluate(async () => {

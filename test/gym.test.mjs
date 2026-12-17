@@ -1489,4 +1489,64 @@ const openWithSyncedGrip = () => {
   assert.deepEqual([wall.w, wall.h], [10, 0], 'right → down would leave the floor: it stays as it was');
 }
 
+// --- the Machines card lists every machine; a row opens that machine's card ---
+{
+  const many = Array.from({ length: 12 }, (_, i) => ({
+    ...mk(`m${i + 1}`, 12 - i, 2 + i * 5, 2), label: `Press ${12 - i}`, muscles: i ? ['Chest', 'Triceps'] : [],
+  }));
+  many[3].label = '<b>bold</b>';
+  const { root, props } = gymWithProps(many);
+  let tops = 0;
+  root.scrollTo = () => { tops++; };
+  const rows = () => [...props.innerHTML.matchAll(/class="mach-row" data-id="([^"]+)"/g)].map((x) => x[1]);
+  assert.deepEqual(rows(), ['m12', 'm11', 'm10', 'm9', 'm8', 'm7', 'm6', 'm5'],
+    'eight rows, by machine number, not by the order they were added in');
+  assert.ok(props.innerHTML.includes('Show all 12 machines'), 'the rest sits behind one button');
+  assert.ok(props.innerHTML.includes('Chest, Triceps'), 'a row names the muscles');
+  const list = props.querySelector('#machine-overview');
+  const tap = (hit) => last(list, 'click')({ target: { closest: (sel) => hit[sel] ?? null } });
+  tap({ '#overview-all': {} });
+  assert.equal(rows().length, 12, 'which unfolds the list');
+  assert.ok(!props.innerHTML.includes('Show all'), 'and is gone then');
+  assert.ok(props.innerHTML.includes('&lt;b&gt;bold&lt;/b&gt;') && !props.innerHTML.includes('<b>bold'),
+    'a label is escaped');
+  assert.equal(tops, 0, 'unfolding moves nothing');
+  tap({ '.mach-row': { dataset: { id: 'gone' } } });
+  assert.ok(props.innerHTML.includes('id="machines-add"'), 'an id that is no machine opens nothing');
+  tap({ '.mach-row': { dataset: { id: 'm9' } } });
+  assert.ok(props.innerHTML.includes('id="props-close"') && props.innerHTML.includes('Press 4'),
+    'a row opens its machine\'s card');
+  assert.equal(tops, 1, 'at the top of the view');
+  last(props.querySelector('#props-close'), 'click')();
+  assert.equal(rows().length, 12, 'back on the gym the list is still unfolded');
+  last(props.querySelector('#edit-machines'), 'click')();
+  assert.ok(!props.innerHTML.includes('id="machine-overview"'), 'the list editor replaces the overview');
+}
+// nine machines are not folded for the sake of one row; an empty gym lists nothing
+{
+  const { props } = gymWithProps(Array.from({ length: 9 }, (_, i) => mk(`m${i}`, i + 1, 2 + i * 5, 2)));
+  assert.equal(props.innerHTML.split('class="mach-row"').length - 1, 9, 'nine rows shown whole');
+  assert.ok(!props.innerHTML.includes('Show all'), 'without a fold');
+  assert.ok(!gymWithProps([]).props.innerHTML.includes('machine-overview'), 'no machines, no list');
+}
+
+// --- a new wall lands beside a machine, not across it ---
+{
+  const g = store.newLayout('x').grid;
+  const cx = Math.round(g.w / 2), cy = Math.round(g.h / 2);
+  const m = { ...mk('m1', 1, cx - 2, cy - 2), w: 4, h: 3 };
+  const root = gymWith([m]);
+  fire(root.querySelector('#add-wall'), 'click');
+  const wall = store.getLayout().shapes.find((x) => x.kind === 'line');
+  assert.ok(wall, 'the wall is added');
+  assert.deepEqual([wall.w, wall.h], [8, 0], 'eight units long, as before');
+  const crosses = wall.x < m.x + m.w && wall.x + wall.w > m.x && wall.y > m.y - 1 && wall.y < m.y + m.h + 1;
+  assert.ok(!crosses, `clear of the machine with a unit of air (wall at ${wall.x},${wall.y})`);
+  // an empty floor keeps the old spot: mid-floor
+  const empty = gymWith([]);
+  fire(empty.querySelector('#add-wall'), 'click');
+  const w0 = store.getLayout().shapes.find((x) => x.kind === 'line');
+  assert.deepEqual([w0.x, w0.y], [Math.round(g.w / 2 - 4), Math.round(g.h / 2)], 'an empty floor: the middle');
+}
+
 console.log('gym editor: all assertions passed');

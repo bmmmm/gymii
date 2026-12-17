@@ -860,7 +860,10 @@ starts with "‹ All of the gym", ends with the same way back (`#props-close`,
 in the editor "Done with this machine": deselects — the card is three
 screens long), and offers "Show on the floor plan"
 (`#props-map`: opens the editor on it, pulsed). Unlocking happens only in
-the editor: `addItem` from the page just opens the card.
+the editor: `addItem` from the page just opens the card. A new wall asks
+`freeSpot` for an 8×2 strip and sits on its middle line: a wall is no
+solid item and may cross anything, but born mid-floor like the machine
+before it, it read as a strike through that machine.
 THE ITEM BAR (`#item-bar`, ONE delegated click listener, contents
 replaced per render) sits right under the plan — above the Colors/Usage
 chips, so the arrows fit a 568px-tall screen — and names the selection
@@ -989,7 +992,18 @@ through a card re-render (a `change` fires inside the next tap). Per-exercise go
 "Keep N sets for #7 · Curl") are only READ here, as one muted line "Per
 exercise: Curl 4 · Row 2"; removing an exercise chip prunes its entry
 and deletes the map when empty (locker-style, like the list itself).
-The list editor gets nothing of this. THE LIST EDITOR (`machineListHtml`/`wireMachineList`, behind
+The list editor gets nothing of this. THE OVERVIEW
+(`machineOverviewHtml`, `#machine-overview` on the Machines card while
+the list editor is closed): every machine as one `.mach-row` button —
+number, label, primary muscles — sorted by number; one delegated listener
+opens the tapped machine's card (`select(id)`, view to the top). Before
+it a machine's card (grips, exercises, settings — nothing the list editor
+has) was reachable only by knowing its number for Find or by hitting it
+on the plan. It folds at `OVERVIEW_ROWS` (8) behind `#overview-all`
+"Show all N machines" — never for a single extra row — so a big gym does
+not sink the Floor plan card; `allOpen` keeps it unfolded for this
+renderGym, like `listOpen`. Every label, muscle and id goes through
+`esc()`. THE LIST EDITOR (`machineListHtml`/`wireMachineList`, behind
 the Machines card's "Edit all machines" button, `listOpen` survives map
 round-trips within one renderGym): every machine as one row — number and
 label inputs, Type and Brand `<select>`s (the empty brand option IS the

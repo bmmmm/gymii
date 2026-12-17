@@ -326,6 +326,22 @@ input:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-col
    label on top, type + brand dropdowns below, muscles as removable chips
    plus an "add" dropdown. Wraps instead of scrolling sideways — a table on
    a phone would hide half its columns. */
+/* The Machines card's overview: one tappable row per machine (gym.js
+   machineOverviewHtml). A row is a button reset to a flush line, 48px tall;
+   a long label or muscle list ellipsizes instead of growing the row. */
+.mach-list { margin-top: 12px; border-top: 1px solid var(--border); }
+.mach-row {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 6px 2px;
+  background: none; border: 0; border-bottom: 1px solid var(--border);
+  color: var(--text); font: inherit; text-align: left; cursor: pointer;
+}
+.mach-row:active { color: var(--accent); }
+.mach-num { flex: 0 0 34px; text-align: center; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--accent); }
+.mach-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.mach-label, .mach-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mach-sub { font-size: 13px; color: var(--muted); }
+.mach-go { color: var(--muted); font-size: 20px; }
+.mach-list .btn { margin-top: 10px; }
 .mlist { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
 /* minmax(0, 1fr), not the implicit `auto` column: that one is as wide as
    its widest child WANTS to be, and a text field wants ~20 characters — at
