@@ -5,6 +5,21 @@ the `APP_VERSION` it went out as where it had one (Settings shows the
 installed build). Moved verbatim out of TODO.md on 2026-10-23, which now
 holds open work only.
 
+## 2026-12-17k
+
+Shipped 2026-12-17 (`2026-12-17k`): **the AI tab asks a question instead
+of showing a wall of prompt.** Pick a request by chip — Review my
+progress, Plan my next workout, Check my balance, Review my timing, Revise
+a plan — or write your own; it is sent AFTER the data. How to read the
+data is now a fixed guide behind "What gets copied" (still editable; a
+prompt you edited before stays there as your guide). **Workouts to
+include** cuts the log to 4 or 12 weeks or a year, and a line says what
+Copy will carry ("11 of 21 workouts · 16,568 characters"). The export
+names today's date, so "tomorrow" means something to the model. The guide
+no longer asks for a gym-template JSON — the export holds no floor plan,
+and such an answer would have replaced the layout with a guess. Tested
+against fresh model instances on the demo gym: plan, revision and
+next-workout answers imported unedited.
 ## 2026-12-17j
 
 Shipped 2026-12-17 (`2026-12-17j`): **the Gym page lists its machines.**
