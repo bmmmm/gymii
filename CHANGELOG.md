@@ -5,6 +5,20 @@ the `APP_VERSION` it went out as where it had one (Settings shows the
 installed build). Moved verbatim out of TODO.md on 2026-10-23, which now
 holds open work only.
 
+## 2026-12-17o
+
+Shipped 2026-12-17 (`2026-12-17o`): **a shorter log form.** Three things
+that are set once and then left alone no longer take a row each on every
+set:
+
+- **Machine settings fold to one line** naming their values ("Seat 4 ·
+  Back 2") once every field is filled — the usual case, prefilled from
+  last time. A field still empty keeps the card open.
+- **Rest and Sets planned share one line** — "Rest 90 s · 3 sets planned";
+  a tap opens the two steppers and their Keep links. A fold you opened or
+  closed stays that way for the machine while you log.
+- **No rest screen after a cardio bout**, and no rest field on its form.
+
 ## 2026-12-17n
 
 Shipped 2026-12-17 (`2026-12-17n`): **History's editor shows the machine

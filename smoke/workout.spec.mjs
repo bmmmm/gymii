@@ -127,6 +127,7 @@ test('finishing during a rest ends it: no timer and no tone in the hub', async (
       return Promise.resolve();
     };
   });
+  await page.locator('details[data-fold="tune"] summary').click(); // rest lives in a fold
   await page.locator('#set-rest').fill('5');
   await page.locator('#log-set').click();
   await page.locator('.overlay').click({ position: { x: 5, y: 5 } });
@@ -249,4 +250,31 @@ test('a grip switch logs a second entry, and History names both grips', async ({
   // so the pin tolerates whichever glyph the cable tower resolves to)
   await expect(latest).toContainText(/#9 \S+ Cable tower · Triceps pushdown · Rope/);
   await expect(latest).toContainText(/#9 \S+ Cable tower · Triceps pushdown · V-bar/);
+});
+
+// The log screen's folds are real <details>: the stub DOM cannot say whether
+// one opens, keeps its state through the re-render of a logged set, or
+// whether a cardio bout really leaves the rest screen out.
+test('the rest fold opens, survives a logged set, and a cardio bout takes no rest screen', async ({ page }) => {
+  await seedDemoGym(page);
+  await startWorkoutAt(page, 1);
+  const tune = page.locator('details[data-fold="tune"]');
+  await expect(page.locator('#set-rest')).toBeHidden();
+  await expect(page.locator('#tune-sum')).toHaveText('Rest 90 s · 3 sets planned');
+  await tune.locator('summary').click();
+  await page.locator('#set-rest').fill('5');
+  await page.locator('#set-rest').blur();
+  await expect(page.locator('#tune-sum')).toHaveText('Rest 5 s · 3 sets planned');
+  await page.locator('#log-set').click();
+  await page.locator('.overlay').click({ position: { x: 5, y: 5 } });
+  await expect(page.locator('#set-rest')).toBeVisible(); // opened by hand: stays open
+
+  await page.locator('#change-machine').click();
+  await page.locator('.pick-num').fill('12'); // the treadmill
+  await page.locator('.pick-go').click();
+  await expect(page.locator('#set-distance')).toBeVisible();
+  await expect(page.locator('#set-rest')).toHaveCount(0);
+  await page.locator('#log-set').click();
+  await expect(page.locator('#sets-list .set-row')).toHaveCount(1);
+  await expect(page.locator('.overlay')).toHaveCount(0);
 });

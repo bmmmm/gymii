@@ -1010,6 +1010,22 @@ details.sync-fold[open] > summary::after { transform: rotate(180deg); }
 details.locker .row,
 details.name-edit .row { margin-bottom: 12px; }
 
+/* The log screen's folds (train.js foldChoice): machine settings and the
+   rest / sets-planned pair are set once and then left alone — one line
+   each until asked for, markerless with a chevron like the Sync fold. */
+.log-fold > summary {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  list-style: none; cursor: pointer; min-height: 44px; color: var(--muted); font-size: 14px;
+}
+.log-fold > summary::-webkit-details-marker { display: none; }
+.log-fold > summary::after { content: '▾'; flex: none; transition: transform 160ms ease; }
+.log-fold[open] > summary::after { transform: rotate(180deg); }
+.log-fold .fold-head { min-width: 0; overflow-wrap: anywhere; }
+.log-fold .fold-head h2 { margin: 0; }
+.log-fold[open] .fold-sum { display: none; }
+.log-fold .fold-body { display: flex; flex-direction: column; gap: 10px; padding-bottom: 4px; }
+.card.log-fold[open] > summary { margin-bottom: 6px; }
+
 /* One-line locker ask on the first machine's log screen */
 .locker-ask { margin: 12px 0; }
 .locker-ask .btn-inline { flex: 0 0 auto; }

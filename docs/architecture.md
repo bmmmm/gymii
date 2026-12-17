@@ -1439,6 +1439,21 @@ so `findOverflow` never saw it) and the armed "Save?" scrolled the view
 sideways. The head is now badge + text only, and its text column may
 shrink (`min-width: 0`, `overflow-wrap: anywhere`); smoke/layout.spec.mjs
 pins the three boxes on screen at 320px, armed too.
+TWO FOLDS keep the log form short (2026-12-17, `foldChoice`,
+`.log-fold`): "Machine settings" is a `<details class="card">` that
+stands open while a field is still empty and is ONE line naming the
+values ("Seat 4 · Back 2", escaped) once every field is filled — the
+usual case, prefilled from last time; and the "Rest (s)" / "Sets planned"
+steppers with their Keep links sit in a closed fold whose summary
+(`#tune-sum`, `tuneSummary`) reads "Rest 90 s · 3 sets planned" and is
+repainted in place by both steppers. A fold opened or closed by hand
+keeps that state for this machine across re-renders (a `toggle` listener
+writes `foldChoice`, device-session state, never stored); untouched it
+takes the render's default. The inputs stay in the DOM when folded, so
+Log set still reads `.m-setting` and `#set-rest`. A CARDIO form has
+neither the fold nor a rest field, and its Log set starts no rest
+(`readRest` guards the missing field): a countdown after a bout times
+nothing.
 AFTER A SET the view follows whatever LEADS (`revealLead`, the `LEAD`
 reveal of `renderLog` and `dismissRest`): the set form (`.next-set`) while
 the goal is open, the Next button once that set met it and Next took the
