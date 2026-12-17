@@ -980,14 +980,23 @@ function muscleGapRule(ws, layout, now) {
   });
 }
 
-// 4 — one muscle gets far less weekly volume than the others.
+// 4 — one muscle gets far less weekly volume than the others. Over the
+// last four full weeks here; History's Muscles card puts the same test to
+// the weekly rates of the period picked on its page (muscleVolumeInsight),
+// so the line under a row and the row's own number are one figure.
 function muscleVolumeRule(ws, layout, now) {
   if (daysBetween(ws[0].startedAt, now) < 28) return [];
-  const means = [...muscleWeekly(ws, layout, { weeks: 5, now })]
-    .map(([muscle, weeks]) => ({ muscle, mean: sum(weeks.slice(0, 4)) / 4 }))
-    // a muscle the layout tags but nobody trains is not low volume, it is
-    // untrained — nagging about it would never stop (tone rule)
-    .filter((m) => m.mean > 0);
+  return muscleVolumeInsight([...muscleWeekly(ws, layout, { weeks: 5, now })]
+    .map(([muscle, weeks]) => ({ muscle, mean: sum(weeks.slice(0, 4)) / 4 })));
+}
+
+// The test itself, over any [{muscle, mean}] of sets per week: [] or the
+// one insight naming the lowest trained muscle. The caller owns the window
+// and the "enough history" gate.
+export function muscleVolumeInsight(weekly) {
+  // a muscle the layout tags but nobody trains is not low volume, it is
+  // untrained — nagging about it would never stop (tone rule)
+  const means = weekly.filter((m) => m.mean > 0);
   if (means.length < 4) return [];
   const median = quantile(means.map((m) => m.mean).sort((a, b) => a - b), 0.5);
   const lowest = means.reduce((a, b) => (b.mean < a.mean ? b : a));

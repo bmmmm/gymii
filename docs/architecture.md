@@ -1907,8 +1907,11 @@ from the first to the third quartile of the trained muscles' rates —
 median reads "low" in words, amber only repeating it; an untrained muscle
 is 0, never low (the same threshold and the same exemption as the
 muscle-volume hint, docs/insights.md rule 4, here over the chosen period
-instead of four weeks — the hint line under a row may therefore name
-another number than the row). The selected row alone says what its rate
+instead of four weeks). The volume hint line under a row is that same
+rule put to these rates — stats.js `muscleVolumeInsight`, fed all
+workouts of the period (a name filter narrows the rows, never a hint) —
+so it names the number on its row and follows the period switch; the
+four-week line of `insights()` is dropped on this card. The selected row alone says what its rate
 is made of ("12 sets + 4 secondary · 3 workouts"). The card's one
 listener sits on `#muscle-body`. The muscle FILTER stays unwindowed: it
 narrows the workout list, and that list holds every workout.

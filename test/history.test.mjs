@@ -1364,12 +1364,31 @@ mem.set(layoutKey, savedLayout);
   store.saveSettings({ ...store.getSettings(), historyRange: '12w' });
   enter();
   const row = (mu) => root.innerHTML.slice(root.innerHTML.indexOf(`data-muscle="${mu}"`)).split('</button>')[0];
+  const rateOf = (mu) => row(mu).match(/<b>([^<]*)<\/b> \/ wk/)?.[1];
   assert.ok(root.innerHTML.includes('shaded: where most of your muscles sit'), 'five trained muscles: the band is explained');
   assert.ok(row('Chest').includes('class="bar-band"') && row('Abs').includes('class="bar-band"'), 'and drawn on every track');
   assert.ok(root.innerHTML.includes('class="muscle-row low"') && row('Calves').includes('class="m-low">low<'),
     'a trained muscle under half the median says "low" in words');
   assert.ok(!row('Abs').includes('m-low') && row('Abs').includes('<b>0</b> / wk'), 'an untrained one is 0, not low');
   assert.ok(!row('Chest').includes('m-low'), 'the top muscle is not');
+
+  // the hint under the low row is stats.js's rule put to THIS period's
+  // rates: it names the row's own number (2 sets over 4 days = one week)
+  const hintOf = () => root.innerHTML.match(/class="hint muscle-hint"><span>([^<]*)</)?.[1];
+  assert.equal(hintOf(), undefined, 'four days of history: too short for the volume hint');
+  const old = { id: 'oc-old', startedAt: t - 35 * 864e5, finishedAt: t - 35 * 864e5 + 36e5,
+    entries: [entry('oc0', 1, 'Chest machine', n(1))] };
+  store.saveWorkouts([old, ...store.getWorkouts()]);
+  enter();
+  assert.equal(hintOf(), `Add a set or two — ${rateOf('Calves')} sets/week, your median muscle gets ${rateOf('Quads')}.`,
+    'the hint names the number on the row (Quads and Glutes tie at the median)');
+  assert.ok(root.innerHTML.indexOf('class="hint muscle-hint"') > root.innerHTML.indexOf('data-muscle="Calves"'), 'under the Calves row');
+  root.querySelector('#range-chips').listeners.click(clickOn('.seg-btn', { range: '4w' }));
+  assert.equal(hintOf(), `Add a set or two — ${rateOf('Calves')} sets/week, your median muscle gets ${rateOf('Quads')}.`,
+    'and follows the period switch');
+  assert.equal(rateOf('Calves'), '0.5', '4 wk: two sets over four weeks');
+  store.saveWorkouts(store.getWorkouts().filter((w) => w.id !== 'oc-old'));
+  enter();
 
   const recent = () => root.querySelector('#recent-list');
   const recentHtml = () => { const h = root.innerHTML; const i = h.indexOf('id="recent-list"'); return h.slice(i, h.indexOf('</section>', i)); };
