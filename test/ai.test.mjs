@@ -7,7 +7,7 @@ import './helpers/localstorage.mjs'; // FIRST: installs the stub
 import { strict as assert } from 'node:assert';
 
 const store = await import(new URL('../app/js/store.js', import.meta.url).href);
-const { renderAi, buildAiExport, compactJson, DEFAULT_PROMPT, extractGymiiJson } = await import(new URL('../app/js/ai.js', import.meta.url).href);
+const { renderAi, buildAiExport, compactJson, DEFAULT_PROMPT, extractGymiiJson, QUESTIONS } = await import(new URL('../app/js/ai.js', import.meta.url).href);
 
 // --- fixture: a small gym and one saved plan with everything on it ---
 
@@ -333,7 +333,7 @@ assert.deepEqual(replaced.items[0].target, { sets: 4, reps: 8, weight: 55 },
 assert.equal(replaced.name, 'Push day', 'a revision without a name keeps the old one');
 assert.deepEqual(replaced.days, [1, 4], 'a revision without days keeps the weekday tags');
 assert.equal(replaced.createdAt, 123, 'createdAt survives — missed-day tracking intact');
-assert.equal(importBtn.textContent, 'Import pasted JSON',
+assert.equal(importBtn.textContent, 'Import pasted answer',
   'the button label rests again after the confirming tap');
 
 // --- the pasted text is an LLM's ANSWER: prose, a code fence, a remark ---
@@ -345,7 +345,7 @@ assert.equal(importBtn.textContent, 'Import pasted JSON',
   assert.deepEqual(extractGymiiJson('first {"a":1} then {"app":"gymii","kind":"x"}'), { app: 'gymii', kind: 'x' },
     'a gymii object beats an earlier foreign one');
   assert.deepEqual(extractGymiiJson('only {"a":"}"} here'), { a: '}' }, 'a brace inside a string does not end the object');
-  assert.throws(() => extractGymiiJson('hello'), /no JSON in the pasted text/);
+  assert.throws(() => extractGymiiJson('hello'), /holds no gymii JSON/);
 
   const before = store.getPlans().length;
   importEl.value = fenced;
@@ -358,6 +358,58 @@ assert.equal(importBtn.textContent, 'Import pasted JSON',
   importBtn.listeners.click();
   assert.match(importMsg.textContent, /Nothing to import yet/);
   assert.equal(store.getPlans().length, before + 1);
+}
+
+// --- the export names today, and a range cuts the log and says so ---
+{
+  const keep = store.getWorkouts();
+  const now = new Date(2026, 11, 17, 12).getTime(); // a Thursday
+  const day = (n) => new Date(2026, 11, 17 - n, 10).getTime();
+  store.saveWorkouts([200, 60, 20, 1].map((n) => ({ id: `r${n}`, startedAt: day(n), finishedAt: day(n) + 1000,
+    entries: [{ machineId: 'm1', num: 1, label: 'Chest press', settings: {}, sets: [{ reps: 10, weight: 40 }] }] })));
+  const all = JSON.parse(buildAiExport({ now }));
+  assert.equal(all.today, '2026-12-17 (Thursday)', 'an LLM rarely knows the date');
+  assert.equal(all.workouts.length, 4);
+  assert.equal('omitted' in all, false, 'nothing cut: no omitted key');
+  const w12 = JSON.parse(buildAiExport({ range: '12w', now }));
+  assert.deepEqual(w12.workouts.map((w) => w.date), ['2026-10-18', '2026-11-27', '2026-12-16']);
+  assert.equal(w12.omitted, '1 older workout before 2026-09-24 left out of this export');
+  assert.equal(JSON.parse(buildAiExport({ range: '4w', now })).workouts.length, 2);
+  assert.equal(JSON.parse(buildAiExport({ range: 'junk', now })).workouts.length, 4, 'an unknown range cuts nothing');
+  assert.match(DEFAULT_PROMPT, /"omitted", when present/, 'the guide says what omitted means');
+  store.saveWorkouts(keep);
+}
+
+// --- the request is picked by chip, saved, and copied AFTER the data ---
+{
+  const chips = root.querySelector('#ai-questions');
+  const question = root.querySelector('#ai-question');
+  assert.equal(QUESTIONS.length, 5);
+  chips.listeners.click({ target: { closest: () => ({ dataset: { q: 'balance' } }) } });
+  assert.match(question.value, /^Check my muscle-group balance/);
+  assert.equal(store.getSettings().aiQuestion, question.value, 'the request is saved for next time');
+  assert.ok(chips.innerHTML.includes('class="chip sel" data-q="balance"'), 'its chip shows as picked');
+  chips.listeners.click({ target: { closest: () => ({ dataset: { q: 'revise' } }) } });
+  assert.match(question.value, /^Revise my saved plan ".+" and keep its id/, 'revise names a saved plan');
+  // the guide carries no task of its own and no gym-template instruction:
+  // the export has no floor plan, and a template REPLACES the layout
+  assert.doesNotMatch(DEFAULT_PROMPT, /gym-template/);
+  assert.match(DEFAULT_PROMPT, /My request follows after the data/);
+
+  let copied = null;
+  const nav = globalThis.navigator;
+  Object.defineProperty(globalThis, 'navigator', { configurable: true,
+    value: { clipboard: { writeText: async (t) => { copied = t; } } } });
+  question.value = 'Just this.';
+  await root.querySelector('#ai-copy').listeners.click();
+  assert.ok(copied.startsWith(root.querySelector('#ai-prompt').value), 'the guide leads');
+  assert.ok(copied.endsWith('\n\nMy request: Just this.'), 'the request comes last');
+  question.value = '  ';
+  copied = null;
+  await root.querySelector('#ai-copy').listeners.click();
+  assert.equal(copied, null, 'no request: nothing is copied');
+  assert.match(root.querySelector('#ai-msg').textContent, /Pick a request/);
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: nav });
 }
 
 console.log('ai exchange: all assertions passed');

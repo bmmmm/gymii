@@ -1936,7 +1936,29 @@ layout digest pin.
 
 ## `app/js/ai.js`
 
-Copy prompt+data / paste-import. Deliberately NO AI API.
+Copy request+data / paste-import. Deliberately NO AI API.
+What Copy puts on the clipboard is three parts in this order: the DATA
+GUIDE (`settings.aiPrompt ?? DEFAULT_PROMPT` — how to read the export and
+the one thing gymii imports back, a workout-plan; it holds NO task), the
+export, and `My request: …` LAST (a request after its material is
+followed more closely than one above 20k of JSON). The request is free
+text under chips (`QUESTIONS`: review, next, balance, timing, and
+`revise`, offered only with a saved plan); a chip is `sel` while the field
+holds exactly its text; `settings.aiQuestion` is device-local, an empty
+request copies nothing. `settings.aiPrompt` keeps its key and its sync
+(merge.js `USER_SETTINGS`): a prompt edited before the split simply stays
+as that user's guide, with Reset one fold away. Guide and data sit in the
+"What gets copied" fold. `settings.aiRange` ('4w'|'12w'|'1y'|'all',
+default all, device-local, validated like History's) cuts the log in
+`buildAiExport({ range, now })`; the export then carries `omitted`
+("3 older workouts before 2026-09-24 left out…"), and always `today`
+("2026-12-17 (Thursday)") — an LLM rarely knows the date. `#ai-size` says
+what Copy will carry ("11 of 21 workouts · 16,568 characters"). The guide
+no longer asks for a gym-template: the export has no floor plan and an
+imported template REPLACES the layout (the import still reads one).
+Checked 2026-12-17 against fresh model instances on the demo export —
+plan, revision and next-workout answers went back through the import
+unedited; rerun that when the guide changes.
 Export set tuples are `[w, r]`, gain a third element (seconds offset from
 the workout's startedAt) when the set has `at`, and a fourth, `rir`, when a
 strength or bodyweight set was rated: `[w, r, sec|null, rir]` — `null`
@@ -1974,8 +1996,8 @@ respected) and takes the first that is a gymii file — prose, a ```json
 fence and a closing remark are all fine; the first object that parses at
 all is the fallback, so "Not a gymii file" still names the real problem.
 An empty field says so. `Paste from clipboard` shows only where
-`navigator.clipboard.readText` exists. `Reset prompt to default` sits
-under the prompt and shows only while the prompt differs from the default
+`navigator.clipboard.readText` exists. `Reset guide to default` sits
+under the guide and shows only while the guide differs from the default
 — a final action stays out of the way of Copy, whose message lands
 directly under it.
 
