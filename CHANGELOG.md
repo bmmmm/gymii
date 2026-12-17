@@ -5,6 +5,17 @@ the `APP_VERSION` it went out as where it had one (Settings shows the
 installed build). Moved verbatim out of TODO.md on 2026-10-23, which now
 holds open work only.
 
+## 2026-12-17l
+
+Shipped 2026-12-17 (`2026-12-17l`): **the Train hub fills a desktop
+window.** Four tiles sat on top of an empty screen. From 960px the hub now
+carries, under the tiles, the "Planned workouts" card of the start screen
+(same card, same Start buttons — a plan starts from the hub in one click)
+beside the latest five workouts with their machine chain and totals, and a
+way into History. The markup is always rendered and `display: none` below
+960px: a phone's hub is its tiles, unchanged. `smoke/desktop.spec.mjs`
+pins both halves.
+
 ## 2026-12-17k
 
 Shipped 2026-12-17 (`2026-12-17k`): **the AI tab asks a question instead

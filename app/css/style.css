@@ -1395,6 +1395,12 @@ body.minimal-mode #view { padding-bottom: calc(24px + env(safe-area-inset-bottom
   }
 }
 
+/* the Train hub's desktop half (train.js renderHub) — off on a phone,
+   where the hub only navigates */
+.hub-desk { display: none; }
+.hub-recent { min-height: 44px; padding: 10px 0; }
+.hub-recent .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 /* --- desktop window (from 960px) ---
 
    Below this line the app is the phone app it was designed as; a desktop
@@ -1479,7 +1485,7 @@ body.minimal-mode #view { padding-bottom: calc(24px + env(safe-area-inset-bottom
 
   @supports selector(:has(*)) {
     #view:has(.cols) { --col: 1120px; }
-    .cols { display: flex; align-items: flex-start; gap: 16px; }
+    .cols, .cols.hub-desk { display: flex; align-items: flex-start; gap: 16px; }
     .cols > * { flex: 1 1 0; min-width: 0; }
     /* side by side, two columns must start on one line */
     .col > :first-child { margin-top: 0; }

@@ -764,7 +764,10 @@ byId.clear();
 renderTrain(root);
 assert.ok(root.innerHTML.includes('Push day is on'),
   'a due weekday plan states itself on the hero');
-assert.ok(!root.innerHTML.includes('<strong>'), 'the hero subtitle carries no markup');
+// (the desktop half below the tiles has its own cards — only the tiles count)
+assert.ok(!root.innerHTML.split('hub-desk')[0].includes('<strong>'), 'the hero subtitle carries no markup');
+assert.ok(root.innerHTML.includes('class="cols hub-desk"') && root.innerHTML.includes('id="hub-all-workouts"'),
+  'under the tiles the hub carries the plans and the latest workouts for a desktop window');
 
 // hero → start screen → back row → hub again
 root.querySelector('#hub-start').listeners.click();

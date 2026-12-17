@@ -137,7 +137,8 @@ there would be invisible to a fresh clone, to CI and to cloud agents.
   passes the measures), the desktop window (`desktop.spec.mjs`, 1280px —
   the project emulates a phone, so the spec sets its own viewport: the
   tabbar is a left rail, no route overflows, History's cards sit side by
-  side and stack again at 900px, the floor plan editor keeps the rail and
+  side and stack again at 900px, the Train hub shows plans and latest
+  workouts under its tiles and hides them again at 900px, the floor plan editor keeps the rail and
   puts the item card beside the plan), the picker's 🎲 (fills the number, starts
   nothing) and an assisted log screen (the demo's #17: "Assist", 44px Goal
   chips, a tap says the goal on the machine); and the Gym's folded parts (`gym.spec.mjs`,

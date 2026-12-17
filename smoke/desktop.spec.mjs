@@ -47,6 +47,28 @@ test('cards sit side by side on a desktop and stack below the breakpoint', async
   expect(bar.width).toBe(BELOW.width);
 });
 
+test('the Train hub fills a desktop window and stays tiles-only below it', async ({ page }) => {
+  await page.setViewportSize(DESK);
+  await seedDemoGym(page);
+  await page.goto('/#train');
+  const desk = page.locator('.hub-desk');
+  await expect(desk).toBeVisible();
+  const grid = await box(page, '.tile-grid');
+  const plans = await box(page, '.hub-desk .card');
+  expect(plans.y, 'under the tiles').toBeGreaterThanOrEqual(grid.y + grid.height);
+  await expect(desk.locator('.hub-recent')).not.toHaveCount(0);
+
+  await page.setViewportSize(BELOW);
+  await expect(desk, 'a phone keeps the tiles alone').toBeHidden();
+
+  await page.setViewportSize(DESK);
+  await desk.locator('#hub-all-workouts').click();
+  await expect(page).toHaveURL(/#history$/);
+  await page.goto('/#train');
+  await desk.locator('.plan-start').first().click();
+  await expect(desk, 'a plan starts straight from the hub').toHaveCount(0);
+});
+
 test('the floor plan editor keeps the rail and puts the item card beside the plan', async ({ page }) => {
   await page.setViewportSize(DESK);
   await seedDemoGym(page);
