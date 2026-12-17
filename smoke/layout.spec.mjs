@@ -43,6 +43,40 @@ test('the logging screen holds the same rules', async ({ page }) => {
   expect(tiny, 'fields iOS would zoom into on the log screen').toEqual([]);
 });
 
+// findOverflow cannot see this one: #view clips sideways, so a control
+// pushed past its edge is simply cut off. The machine's actions once shared
+// a row with its name, and a long name ("Abdominal crunch") pushed 🏁 out.
+test('the log screen keeps its actions on screen, armed too, and follows the lead after the goal', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await seedDemoGym(page);
+  await startWorkoutAt(page, 10);
+  const onScreen = async (sel, bottom = 568) => {
+    const box = await page.locator(sel).boundingBox();
+    expect(box.x, `${sel} starts on screen`).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width, `${sel} ends on screen`).toBeLessThanOrEqual(320);
+    expect(box.y, `${sel} is below the top`).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height, `${sel} is above ${bottom}`).toBeLessThanOrEqual(bottom);
+  };
+  for (const sel of ['#edit-machine', '#locate-current', '#log-finish']) await onScreen(sel);
+  await page.locator('#log-finish').click(); // armed: a word, not a glyph
+  await expect(page.locator('#log-finish')).toHaveText('Discard?');
+  await onScreen('#log-finish');
+  expect(await page.evaluate(() => document.querySelector('#view').scrollLeft)).toBe(0);
+  // let the guard lapse rather than tap it away: a second tap would finish
+  await expect(page.locator('#log-finish')).toHaveText('🏁', { timeout: 6000 });
+
+  // the goal's last set hands the lead to Next — and the view goes with it,
+  // above the tabbar, through the rest screen's close as well
+  const tabbarTop = (await page.locator('#tabbar').boundingBox()).y;
+  for (let i = 0; i < 3; i += 1) {
+    await page.locator('#log-set').click();
+    await page.locator('.overlay').click({ position: { x: 5, y: 5 } });
+    await expect(page.locator('.overlay')).toHaveCount(0);
+  }
+  await expect(page.locator('#next-machine')).toHaveClass(/btn-primary/);
+  await onScreen('#next-machine', tabbarTop);
+});
+
 // True black (Settings → Display): the chip flips html[data-theme], the
 // choice survives a reload (device-local setting, applied before the first
 // render), and every route keeps the same layout rules in it.

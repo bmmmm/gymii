@@ -791,7 +791,7 @@ store.clearActive();
 store.saveWorkouts([]);
 store.savePlans([]);
 
-// --- 🏁 in the machine header finishes the workout, two taps ---
+// --- 🏁 on the log screen finishes the workout, two taps ---
 // Always click the PAIR: a single tap leaves twoTapConfirm's 4s disarm
 // timer pending and node would sit there waiting for it.
 byId.clear();
@@ -812,7 +812,7 @@ store.saveActive({
 });
 renderTrain(root);
 assert.ok(root.innerHTML.includes('id="log-finish"'),
-  'the log screen carries a finish button in the machine header');
+  'the log screen carries a finish button in its top line');
 let fin = byId.get('#log-finish');
 fin.listeners.click();
 assert.equal(fin.textContent, 'Save?', 'the first tap turns the button into the question');
