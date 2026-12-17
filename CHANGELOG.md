@@ -5,6 +5,16 @@ the `APP_VERSION` it went out as where it had one (Settings shows the
 installed build). Moved verbatim out of TODO.md on 2026-10-23, which now
 holds open work only.
 
+## 2026-12-17h
+
+Shipped 2026-12-17 (`2026-12-17h`): **the machine card has a way out at
+its foot, and a delete shows what it did.** The card is three screens
+long and its only way back sat at its top: it now ends with **Done — all
+of the gym** (on the floor plan: **Done with this machine**). After the
+two-tap **Delete** the view returns to its top — it used to stay on the
+lower end of a card that was gone, with the plan the machine had just
+left and the Undo button both out of sight.
+
 ## 2026-12-17g
 
 Shipped 2026-12-17 (`2026-12-17g`): **the log screen on a small phone.**
