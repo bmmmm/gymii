@@ -176,6 +176,13 @@ there would be invisible to a fresh clone, to CI and to cloud agents.
   and nothing reaches the server before a choice (the pairings themselves
   run against fake servers in test/sync.test.mjs § 23 and
   test/settings.test.mjs).
+  And pairing from a REAL QR (`pair-qr.spec.mjs`): device A turns sync on
+  and shows "Pair another device"; its QR, screenshotted, reaches device B
+  three ways — decoded and opened as a camera app would, filmed by the
+  in-app scanner, pasted — and each pairs without a Pair tap, A's workout
+  arrives, and "Connected devices" lists both. The fake server keeps the
+  real token semantics (invite, `self`, `lastSeenAt` after the answer,
+  retire). `scan.spec.mjs` pins the scanner's own cases.
   A NEW browser spec goes in
   `smoke/` as `*.spec.mjs`, NEVER in `test/` — `testMatch` is pinned
   because Playwright's collector imports whatever it matches and would run

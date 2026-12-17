@@ -91,7 +91,7 @@ test('a pairing QR scanned in the app pairs at once and stops the camera', async
   await page.locator('#sync-scan').click();
   // paired: the card has turned into the configured one, no Pair tap needed
   await expect(page.locator('#sync-now')).toBeVisible();
-  await expect(page.locator('#sync-msg')).toContainText('Paired.');
+  await expect(page.locator('#sync-msg')).toContainText('Paired with sync.example.org.');
   await expect(page.locator('#sync-enable')).toHaveCount(0);
   expect(pushed, 'the empty gym went to the server once').toEqual(['/v1/gyms/g_1']);
   expect(await cameraState(page), 'one stream, stopped').toEqual([true]);

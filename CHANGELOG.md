@@ -5,6 +5,20 @@ the `APP_VERSION` it went out as where it had one (Settings shows the
 installed build). Moved verbatim out of TODO.md on 2026-10-23, which now
 holds open work only.
 
+## 2026-12-17b
+
+Shipped 2026-12-17 (`2026-12-17b`): **pairing without friction, and every
+device in sight.** A pairing QR opened by the phone's camera app now pairs
+at once as well (Android, desktop) — until now it only routed to gymii
+and waited for a tap. On an iPhone the camera opens Safari, whose storage
+the Home Screen app does not share, so Safari never pairs by itself there
+(it would burn the invite); its card says "Copy", and the Home Screen
+app's new **Paste sync code** button pairs in one tap. Every result line
+names the server joined. **Connected devices** stands open on the Sync
+card — every device on the account with last seen, a count, Revoke and
+"Refresh device list" — instead of behind a fold. Pinned end to end in
+`smoke/pair-qr.spec.mjs` with QR codes device A really drew.
+
 ## 2026-12-17
 
 Shipped 2026-12-17 (`2026-12-17`): **a scan pairs.** Settings → Sync →

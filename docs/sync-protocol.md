@@ -236,9 +236,13 @@ reader does not mistake an accepted trade for an oversight.
   network, token included. The card says so; it is the user's own server
   and their call.
 - **A crafted pairing link.** `#pair=<code>` from someone else would join
-  THEIR server with THEIR passphrase. It never auto-pairs: the code is
-  scrubbed from the URL at once, the card names the server before
-  anything happens, and pairing takes the user's tap.
+  THEIR server with THEIR passphrase. Since 2026-12-17 a link pairs at once
+  (the owner's call: a scanned code must just work), so what limits it is:
+  the code is scrubbed from the URL at once; a gym that already holds
+  records still asks first and names the server; an empty gym pairs and
+  the result line names the server it joined ("Turn off sync" undoes it,
+  and nothing was in it to leak yet). An Apple browser tab never pairs by
+  itself (it would burn an invite meant for the Home Screen app).
 - **The app's own page.** No inline script may run (`script-src 'self'`),
   so markup that slips into `innerHTML` stays inert. A meta CSP cannot set
   `frame-ancestors` and Pages sends no headers, so app.js refuses to run

@@ -520,8 +520,12 @@ mode answers `gid`, the gym that syncs now. `describeSyncCode` reads a
 code's server and mode for the card without its token or passphrase. The Sync
 card's backup hint (settings.js `backupHint`) reads that list at most
 once per 10 min per gym, cached in module state so re-renders neither
-refetch nor drop it; only `kind:"backup"` ever triggers it. Both writers
-(the background refresh and the Devices list) write only into the cache
+refetch nor drop it; only `kind:"backup"` ever triggers it. The same
+cached answer paints "Connected devices" — every token on the account,
+always on the card (no fold since 2026-12-17: the user wants the overview
+in sight), with a count, Revoke per row and "Refresh device list" for a
+fresh answer. Both writers
+(the background refresh and Refresh) write only into the cache
 slot that was current when their request went out — sync off empties it,
 so a late answer never comes back under a new setup — and paint only
 while their gym is still active. The QR on the
@@ -530,15 +534,21 @@ string — hard black/white, cameras need the contrast) wrapping
 `<app-url>#pair=<code>`; app.js intercepts `#pair=` BEFORE the route
 lookup, parks the code via `setPendingPairCode` (the focusMachine
 handoff) and `location.replace('#settings')` so the credential never
-enters browser history — Settings prefills the field and never
-auto-pairs. The camera opens that link in the BROWSER, and on Apple
+enters browser history — Settings prefills the field and runs Pair
+itself (since 2026-12-17, the user's call: a camera scan should pair),
+except in an Apple browser tab (below). The camera opens that link in the BROWSER, and on Apple
 devices a Home Screen web app keeps its storage apart from the browser's
 (WebKit, by design): pairing the Safari tab leaves the Home Screen gymii
 unpaired. So in an Apple browser tab (`navigator.standalone === false`,
 Apple's own flag, absent elsewhere — Android's installed PWAs share the
 browser's storage) Settings also renders a "Sync code received" card on
 top with the code and "Copy sync code", the bridge into the Home Screen
-app; the tab can still pair itself below. The card lives one render, like
+app; the tab only prefills and can still pair itself below — never by
+itself, because pairing the tab would REDEEM an invite, retiring its
+token before the copied code reaches the Home Screen app. There
+"Paste sync code" (`canPaste`: `navigator.clipboard.readText`) closes the
+loop in one tap: it reads the clipboard, takes the code out
+(`pairCodeFrom`) and runs Pair. The card lives one render, like
 `codeOnce`, and its Copy never re-renders, so the on-screen code stays as
 the fallback for a refused clipboard. The way around that detour is the
 in-app scanner (§ app/js/settings.js, decoder § app/js/qrscan.js): the
@@ -1026,9 +1036,11 @@ fills `#sync-code` and presses `#sync-pair` itself: the scan IS the
 pairing (2026-12-17 — a phone that had lost its gym needed the extra tap
 explained to it). Pair's own path still decides: an empty gym merges at
 once, a gym holding records unfolds the choice, a bad code is a message.
-A scanned `#pair=` LINK (the camera app, below) still never auto-pairs —
-whoever sends a link chose its server, the in-app scan is the user's own
-act inside the Sync card. Another QR keeps it looking, with a hint; the camera's
+A `#pair=` LINK from the camera app pairs the same way (above), and
+every result line names the server (`serverName`: "Paired with
+sync.example.org."). smoke/pair-qr.spec.mjs runs all three ways in — camera
+link, in-app scan, Paste — from a QR that device A really drew, against
+a fake server with the real token semantics. Another QR keeps it looking, with a hint; the camera's
 refusals (`NotAllowedError`, `NotReadableError`, anything else = no
 camera) are messages that fold the panel. smoke/scan.spec.mjs stands a
 `canvas.captureStream()` in for the camera.

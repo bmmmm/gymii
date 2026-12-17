@@ -302,7 +302,7 @@ assert.ok(!root.innerHTML.includes('class="synccode"'), 'and mints no key');
   assert.deepEqual(choiceButtons.map((b) => b.disabled), [true, true, true, true],
     'a pairing in flight locks all four buttons');
   await merging;
-  assert.equal(root.querySelector('#sync-msg').textContent, 'Paired. Synced.', 'merge pairs');
+  assert.equal(root.querySelector('#sync-msg').textContent, 'Paired with sync.example.org. Synced.', 'merge pairs');
   assert.equal(store.getSyncConfig(realId).remoteId, 'g-ui', 'onto the code\'s gym');
   assert.equal(server.revision, 1, 'and pushed the merged gym');
   unpair(realId); // the blob stays: the two pairings below read it
@@ -531,13 +531,22 @@ assert.equal(mintedCode.token, 'minted-2', 'm3: the QR code carries the fresh to
 renderSettings(root);
 assert.ok(!root.innerHTML.includes('sync-qr'), 'm3: shown once — the next render clears it');
 
-// devices list marks this device and loads on open
-const devicesEl = root.querySelector('#sync-devices');
-devicesEl.open = true;
-await devicesEl.listeners.toggle();
+// devices list marks this device and loads on Refresh
+await root.querySelector('#sync-devices-refresh').listeners.click();
 const devicesHtml = root.querySelector('#sync-devices-body').innerHTML;
 assert.ok(devicesHtml.includes('first · this device'), 'm3: self is marked');
 assert.ok(devicesHtml.includes('data-revoke'), 'm3: other devices get a revoke button');
+// the overview stands on the card by itself: a re-render paints it from the
+// cached answer, no tap, no fold — and says how many there are
+root.querySelector('#sync-devices-body').innerHTML = '';
+renderSettings(root);
+assert.ok(root.innerHTML.includes('id="sync-devices"') && !root.innerHTML.includes('<details id="sync-devices"'),
+  'the device list is no fold');
+await new Promise((r) => setTimeout(r, 0));
+assert.ok(root.querySelector('#sync-devices-body').innerHTML.includes('first · this device'),
+  'a re-render shows the connected devices without a tap');
+assert.match(root.querySelector('#sync-devices-body').innerHTML, /\d+ devices? on this account/,
+  'with a count');
 
 // discovery: nothing foreign on the server → says so honestly
 const discoverEl = root.querySelector('#sync-discover');
@@ -586,8 +595,9 @@ setPendingPairCode('gymii-sync:v1:handoff');
 renderSettings(root);
 assert.equal(root.querySelector('#sync-code').value, 'gymii-sync:v1:handoff',
   'm3: an unconfigured gym prefills the pairing field');
-assert.ok(root.querySelector('#sync-msg').textContent.includes('tap Pair'),
-  'm3: and never auto-pairs');
+assert.notEqual(root.querySelector('#sync-msg').textContent, 'Sync code received — pairing…',
+  'm3: and pairs at once — this junk code ends in Pair\'s own refusal, not a waiting line');
+assert.ok(!store.getSyncConfig(realId), 'a refused code leaves the gym unpaired');
 assert.ok(!root.innerHTML.includes('id="sync-handover"'),
   'no hand-over card where navigator.standalone is absent (Node, Android, desktop)');
 
@@ -601,6 +611,8 @@ assert.ok(root.innerHTML.includes('gymii-sync:v1:&lt;handover&gt;'),
   'with the code on screen, escaped — the fallback when the clipboard is refused');
 assert.equal(root.querySelector('#sync-code').value, 'gymii-sync:v1:<handover>',
   'and the tab itself can still pair: the field is prefilled as before');
+assert.ok(root.querySelector('#sync-msg').textContent.includes('tap Pair'),
+  'but an Apple tab never pairs by itself — that would redeem an invite meant for the Home Screen app');
 clipboard = { text: null, fail: false };
 await root.querySelector('#sync-handover-copy').listeners.click();
 assert.equal(clipboard.text, 'gymii-sync:v1:<handover>', 'Copy puts exactly the scanned code on the clipboard');
@@ -803,9 +815,8 @@ try {
   }, {
     token: 'tok-d', hash: '5'.repeat(64), name: 'undated',
   }];
-  const devEl = root.querySelector('#sync-devices');
-  devEl.open = true;
-  await devEl.listeners.toggle();
+  const devEl = root.querySelector('#sync-devices-refresh');
+  await devEl.listeners.click();
   const devHtml = root.querySelector('#sync-devices-body').innerHTML;
   assert.match(devHtml, /phone · this device\s*<span class="muted">· seen just now</, 'health: self, seen now');
   assert.match(devHtml, /mac-mini · backup\s*<span class="muted">· seen 3 days ago</, 'health: the backup is labelled');
@@ -817,9 +828,9 @@ try {
     'health: no mint date, no "paired undefined"');
   assert.equal(hintEl().innerHTML,
     '<p class="hint">Check the backup on mac-mini — last seen 3 days ago.</p>',
-    'health: opening the list refreshes the line from the same answer');
+    'health: refreshing the list refreshes the line from the same answer');
   server.tokens = [self()]; // the backup got revoked
-  await devEl.listeners.toggle();
+  await devEl.listeners.click();
   assert.equal(hintEl().innerHTML, '', 'health: a revoked backup takes its line along');
 
   // an answer that lands after a gym switch stays out of the other card
@@ -837,7 +848,7 @@ try {
   renderSettings(root);
   await settled();
   hintEl().innerHTML = 'untouched';
-  const listing = root.querySelector('#sync-devices').listeners.toggle();
+  const listing = root.querySelector('#sync-devices-refresh').listeners.click();
   const otherId2 = store.createGym('Other gym'); // activates it
   await listing;
   assert.equal(hintEl().innerHTML, 'untouched', 'health: a late device list never paints another gym');
@@ -865,7 +876,7 @@ try {
     'health: a refresh answered after sync off is dropped');
   await settled();
   server.tokens = [self(), backup({ lastSeenAt: iso(clock - 5 * DAY) })];
-  const listing2 = root.querySelector('#sync-devices').listeners.toggle(); // the list goes out
+  const listing2 = root.querySelector('#sync-devices-refresh').listeners.click(); // the list goes out
   turnOff();
   store.saveSyncConfig(realId, cfgH);
   server.tokens = [self()];
