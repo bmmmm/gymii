@@ -570,7 +570,7 @@ function renderStart(root, layout, message) {
       <h2>Start at a machine</h2>
       <div id="picker"></div>
       <p class="muted">This starts your workout — finish it any time with 🏁
-        in the machine header, or from the workout overview.</p>
+        at the top of the machine screen, or from the workout overview.</p>
     </section>`
     // no machines yet (a plan-first start): the way in is naming the one
     // in front of you, exactly as on the first-run screen
@@ -1797,6 +1797,13 @@ function resolveEntry(machine, active, layout, s, workouts) {
 
 // `reveal` names a selector to scroll back into view once the markup is
 // rebuilt — passed by the actions that grow the set list above the inputs.
+// renderLog's `reveal` after a logged set: whatever leads now — the set
+// form, or the Next button once that set met the goal. On a short phone the
+// form alone left the primary action under the tabbar.
+const LEAD = Symbol('lead');
+const revealLead = (root) => keepInView(root,
+  root.querySelector('#next-machine.btn-primary, #next-unbound.btn-primary') ? '#next-machine, #next-unbound' : '.next-set');
+
 function renderLog(root, layout, active, reveal = null, message = '') {
   const machine = layout.machines.find((m) => m.id === active.currentMachineId);
   if (!machine) { // machine was deleted in the gym mid-workout
@@ -1989,7 +1996,17 @@ function renderLog(root, layout, active, reveal = null, message = '') {
       </div>` : '';
 
   root.innerHTML = `
-    <button type="button" id="log-back" class="back-row">‹ Workout</button>
+    <div class="log-top">
+      <button type="button" id="log-back" class="back-row">‹ Workout</button>
+      <div class="head-actions">
+        <button type="button" id="edit-machine" class="locate-btn"
+          aria-label="Edit this machine">✏️</button>
+        <button type="button" id="locate-current" class="locate-btn"
+          aria-label="Show this machine on the map">📍</button>
+        <button type="button" id="log-finish" class="locate-btn"
+          aria-label="Finish workout">🏁</button>
+      </div>
+    </div>
     ${message ? `<p class="notice" role="status">${esc(message)}</p>` : ''}
     <div class="machine-head">
       <span class="machine-badge">${esc(machine.num)}</span>
@@ -2011,14 +2028,6 @@ function renderLog(root, layout, active, reveal = null, message = '') {
     : ''}
         ${webUrl(machine.docUrl) ? `<a class="doc-link" href="${esc(webUrl(machine.docUrl))}"
           target="_blank" rel="noopener">Machine docs ↗</a>` : ''}
-      </div>
-      <div class="head-actions">
-        <button type="button" id="edit-machine" class="locate-btn"
-          aria-label="Edit this machine">✏️</button>
-        <button type="button" id="locate-current" class="locate-btn"
-          aria-label="Show this machine on the map">📍</button>
-        <button type="button" id="log-finish" class="locate-btn"
-          aria-label="Finish workout">🏁</button>
       </div>
     </div>
     ${pickPending ? '' : hints.map((it) => hintHtml(it, 'head-hint')).join('')}
@@ -2384,8 +2393,9 @@ function renderLog(root, layout, active, reveal = null, message = '') {
     // does not re-render, so every further tap would stack another one
     try { saveLog(active); } catch (e) { entry.sets.pop(); claims?.pop(); throw e; }
     // the set list just grew a row above the inputs — put them back under
-    // the thumb, so the next set is one tap and not a scroll away
-    renderLog(root, layout, active, '.next-set');
+    // the thumb, so the next set is one tap and not a scroll away; a set
+    // that met the goal hands the lead to Next, and the view follows it
+    renderLog(root, layout, active, LEAD);
     startRest(rest, root, active);
   });
 
@@ -2534,7 +2544,8 @@ function renderLog(root, layout, active, reveal = null, message = '') {
   root.querySelector('#change-machine').addEventListener('click', toOverview);
   root.querySelector('#log-back').addEventListener('click', toOverview);
 
-  if (reveal) keepInView(root, reveal);
+  if (reveal === LEAD) revealLead(root);
+  else if (reveal) keepInView(root, reveal);
 }
 
 // Default for the next set: the set just done this workout, else the first
@@ -2922,7 +2933,7 @@ function dismissRest() {
   const { root } = restRun;
   if (!onTrainTab()) return;
   renderTrain(root); // same screenKey → no scroll reset
-  keepInView(root, '.next-set');
+  revealLead(root);
 }
 
 // The overlay lives on body and outlives a route change: Browser Back

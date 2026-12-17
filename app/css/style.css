@@ -534,10 +534,18 @@ svg .grid-line { stroke: #ffffff; stroke-opacity: 0.04; stroke-width: 0.05; }
 }
 
 .machine-head { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; }
-/* the header's own actions; each button carries margin-left:auto for the
-   layouts where it stands alone, which the group has to undo */
-.machine-head .head-actions { display: flex; gap: 8px; margin-left: auto; }
-.machine-head .head-actions .locate-btn { margin-left: 0; }
+/* the text column may shrink and break a long word: nothing in the head
+   may push the route sideways */
+.machine-head > div { min-width: 0; overflow-wrap: anywhere; }
+/* The log screen's top line: back on the left, the machine's actions on
+   the right. They sat inside .machine-head once, where three 44px boxes
+   left the name ~75px at 320px and pushed 🏁 off the screen. Each button
+   carries margin-left:auto for the layouts where it stands alone, which
+   the group has to undo. */
+.log-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -8px 0 6px; }
+.log-top .back-row { margin-top: 0; }
+.head-actions { display: flex; gap: 8px; flex-shrink: 0; }
+.head-actions .locate-btn { margin-left: 0; }
 .machine-head .title { font-size: 19px; font-weight: 700; }
 
 /* a button restyled as a flush tappable row — the plan, recent and muscle
@@ -881,6 +889,11 @@ svg .path-leg { stroke-linecap: round; }
 }
 
 .overlay .countdown.done { color: var(--accent); }
+/* a short phone (320×568): the whole rest screen fits without a scroll */
+@media (max-height: 620px) {
+  .overlay { gap: 14px; }
+  .overlay .countdown { font-size: 64px; }
+}
 .overlay .row { width: 100%; max-width: 360px; }
 
 /* Dimmed rest screen: the display stays ON (the wake lock's job) — this

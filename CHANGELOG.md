@@ -5,6 +5,18 @@ the `APP_VERSION` it went out as where it had one (Settings shows the
 installed build). Moved verbatim out of TODO.md on 2026-10-23, which now
 holds open work only.
 
+## 2026-12-17g
+
+Shipped 2026-12-17 (`2026-12-17g`): **the log screen on a small phone.**
+Played through at 320–430px: the machine's three actions (✏️ 📍 🏁) shared
+a row with its name, which left the name ~75px — "Abdominal crunch" pushed
+🏁 off the screen, and the armed "Save?" scrolled the page sideways. They
+now sit in the top line next to "‹ Workout"; name, "Last:", target and
+muscles get the full width (two lines where there were five). After the
+set that meets the goal the view follows the **Next** button, which leads
+from then on — on a short phone it sat under the tabbar. The rest screen
+fits a 568px-high display without scrolling.
+
 ## 2026-12-17f
 
 Shipped 2026-12-17 (`2026-12-17f`): **the Gym screen, first pass — five

@@ -742,9 +742,8 @@ alternative applies. In a badge row it follows the badge (the overview's
 the number field) and in History's entry lines the number ("#14 🦵 Leg
 press", read from the LIVE machine while it exists, else from the entry's
 own type flags — entries snapshot no muscles); on the log screen's
-`.machine-head` it opens the title LINE rather than standing as a fourth
-flex item (the head has ~70px of slack at 320px, and a word that no
-longer fits would scroll the route sideways); on the two sentence-like
+`.machine-head` it opens the title LINE rather than standing as another
+flex item; on the two sentence-like
 controls — the Next button and the ↩ quick-switch chips — it TRAILS the
 label, because "Next: #3 Leg press" is pinned as one text by a dozen
 tests and B's "Try next:" reads the same way. The Gym card's `<h2>`
@@ -1155,7 +1154,7 @@ by workout and machine id (`gripPicker`), dropped by any render
 elsewhere. Overview hub, per-machine
 `restSeconds` (changed mid-workout it lands on the WORKOUT, see the rest
 paragraph below), locker number, two-tap finish guard on TWO surfaces —
-the overview's Finish button and 🏁 in the machine header, because the
+the overview's Finish button and 🏁 in the log screen's top line, because the
 last set is logged on the log screen and the overview is two taps away. The locker is asked
 where the workout actually starts: the start screen offers it up front
 (module state `pendingLocker`, no workout exists yet — the next
@@ -1384,14 +1383,28 @@ Next:/overview-row switches (null when arriving via the picker).
 The picker's mini-map is collapsed by default (`settings.pickerMap`,
 toggled + persisted via the 🗺 Map chip; Colors/Usage hide with it, the
 map draws lazily on first expand). 📍 buttons on the log screen
-(machine head + next-row) open `showMapOverlay()` — a fullscreen
+(top line + next-row) open `showMapOverlay()` — a fullscreen
 read-only map, target machine pulsing, others dimmed, any tap closes.
-The machine head's third button is 🏁: finish from where the work
+THE TOP LINE (`.log-top`): "‹ Workout" on the left, the machine's three
+actions (`.head-actions`: ✏️ 📍 🏁) on the right. They sat inside
+`.machine-head` until 2026-12-17, where three 44px boxes left the name
+~75px at 320px: "Abdominal crunch" pushed 🏁 past #view's edge (clipped,
+so `findOverflow` never saw it) and the armed "Save?" scrolled the view
+sideways. The head is now badge + text only, and its text column may
+shrink (`min-width: 0`, `overflow-wrap: anywhere`); smoke/layout.spec.mjs
+pins the three boxes on screen at 320px, armed too.
+AFTER A SET the view follows whatever LEADS (`revealLead`, the `LEAD`
+reveal of `renderLog` and `dismissRest`): the set form (`.next-set`) while
+the goal is open, the Next button once that set met it and Next took the
+primary role — on a 568px-high phone the form alone left the primary
+action under the tabbar. It reads the role off the rendered button
+(`.btn-primary`), so it cannot disagree with what is on screen.
+The third action is 🏁: finish from where the work
 happens, two-tap like the overview's (🏁 and not ✓ — ✓ is the log-set
 icon). `twoTapConfirm` writes the label itself, so the armed button
 BECOMES the question ("Save?" / "Discard?") — which is what
 `.locate-btn.armed` styles for, a word instead of a glyph.
-The machine head's ✏️ button hands the machine to the Gym's full
+The ✏️ action hands the machine to the Gym's full
 editor (`focusMachine` + `#gym`) — machines stay editable
 mid-workout, no Settings detour, and the Gym's back link returns to
 the running workout.
