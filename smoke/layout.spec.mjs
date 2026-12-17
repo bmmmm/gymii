@@ -49,7 +49,15 @@ test('the logging screen holds the same rules', async ({ page }) => {
 test('the log screen keeps its actions on screen, armed too, and follows the lead after the goal', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   await seedDemoGym(page);
-  await startWorkoutAt(page, 10);
+  // one set at #11 first: an open stop, so #10 has a Next to hand the lead
+  // to (a free workout without a habit has none — its set form keeps leading)
+  await startWorkoutAt(page, 11);
+  await page.locator('#log-set').click();
+  await page.locator('.overlay').click({ position: { x: 5, y: 5 } });
+  await page.locator('#change-machine').click();
+  await page.locator('.pick-num').fill('10');
+  await page.locator('.pick-go').click();
+  await expect(page.locator('.machine-head')).toContainText('Abdominal crunch');
   const onScreen = async (sel, bottom = 568) => {
     const box = await page.locator(sel).boundingBox();
     expect(box.x, `${sel} starts on screen`).toBeGreaterThanOrEqual(0);
@@ -59,7 +67,7 @@ test('the log screen keeps its actions on screen, armed too, and follows the lea
   };
   for (const sel of ['#edit-machine', '#locate-current', '#log-finish']) await onScreen(sel);
   await page.locator('#log-finish').click(); // armed: a word, not a glyph
-  await expect(page.locator('#log-finish')).toHaveText('Discard?');
+  await expect(page.locator('#log-finish')).toHaveText('Save?'); // a set is logged: finishing saves
   await onScreen('#log-finish');
   expect(await page.evaluate(() => document.querySelector('#view').scrollLeft)).toBe(0);
   // let the guard lapse rather than tap it away: a second tap would finish
