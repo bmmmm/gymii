@@ -43,6 +43,7 @@ let pickedMachine = null;
 let pickedT = null;
 // "+N more" on the machine chips was opened.
 let machinesExpanded = false;
+let progressClosed = false; // the open Progress row was tapped shut
 // The workout "Open workout ›" asked for: the Workouts screen opens it and
 // scrolls it into view, once.
 let focusWorkoutId = null;
@@ -68,6 +69,7 @@ export function renderHistory(root, { entry = false } = {}) {
     pathWorkoutId = null;
     focusWorkoutId = null;
     machinesExpanded = false;
+    progressClosed = false;
   }
   // train.js's rule: a changed screen is NAVIGATION and starts at the top;
   // reset BEFORE the render, while the old (tall) content can still
@@ -446,11 +448,15 @@ const weekCard = {
   },
 };
 
-// --- Progress: one machine's top set over time ---
-// Machine chips (most recently trained first) pick the machine, range
-// chips the window (`settings.historyRange`, device-local — merge.js does
-// not sync it), the chart's selection the workout shown under it.
-const CHIP_LIMIT = 8;
+// --- Progress: every machine's top set at a glance, one of them opened ---
+// One row per machine, most recently trained first: its name, a trend
+// line over the range, the latest top set and what it gained in the range
+// (or "plateau", where stats.js says so). A row tap opens that machine's
+// full chart under it — one at a time; the open row again closes it. The
+// range chips pick the window (`settings.historyRange`, device-local —
+// merge.js does not sync it), the chart's selection the workout shown
+// under it.
+const ROW_LIMIT = 5;
 const RANGES = [['4w', '4 wk'], ['12w', '12 wk'], ['1y', '1 yr'], ['all', 'All']];
 const rangeOf = (s) => (RANGES.some(([k]) => k === s.historyRange) ? s.historyRange : '12w');
 // An assisted machine charts its least ASSIST (lower is stronger) or the
@@ -482,15 +488,88 @@ const shownKey = (recent) =>
   (recent.some(([k]) => k === pickedMachine) ? pickedMachine : recent[0]?.[0] ?? null);
 const machineName = (m) => `${m.num != null ? `#${m.num} ` : ''}${m.label}${variantStr(m) ? ` · ${variantStr(m)}` : ''}`;
 
-// The first CHIP_LIMIT by last use, plus the shown one wherever it ranks.
-function machineChipsHtml(recent) {
-  const key = shownKey(recent);
+// What a series plots: the shape of its newest entry decides the metric
+// (machineSeries already dropped entries of any other shape); bodyweight
+// progress lives in reps until extra weight shows up. A reps chart plots
+// only workouts whose reps are KNOWN: a set logged by weight alone
+// (Minimal mode) reads 0 in the series, never "0 reps".
+function seriesView({ workouts, s, unit }, key) {
+  const sel = decodeKey(key);
+  const series = machineSeries(workouts, sel.machineId, sel.exercise, sel.grip);
+  if (!series.length) return { sel, series, points: [] }; // an entry without sets
+  const kind = series[series.length - 1].kind;
+  const reps = (kind === 'bodyweight' && !series.some((p) => p.top.weight > 0))
+    || (kind === 'assisted' && assistViewOf(getSettings()) === 'reps');
+  const pointValue = (p) => (kind === 'cardio' ? p.top.distance : reps ? p.top.reps : p.top.weight);
+  const points = series.filter((p) => !reps || p.top.reps > 0)
+    .map((p) => ({ t: p.t, v: pointValue(p), workoutId: p.workoutId, e1rm: p.e1rm }));
+  const metric = kind === 'cardio' ? `top distance (${distUnit(s)})`
+    : kind === 'bodyweight' ? (reps ? 'top reps' : `top added weight (${unit})`)
+      : kind === 'assisted' ? (reps ? 'reps at the least assist' : `assist (${unit}) — lower is stronger`)
+        : `top set weight (${unit})`;
+  return { sel, series, kind, reps, points, metric,
+    valueUnit: kind === 'cardio' ? distUnit(s) : reps ? 'reps' : unit,
+    // an assist is the one number where less is the gain
+    lowerIsBetter: kind === 'assisted' && !reps };
+}
+
+const num2 = (v) => Math.round(v * 100) / 100;
+// The trend line of a row: the points of the window on 76 × 30, their own
+// min and max as the height — it says "up, flat, down", the chart under an
+// open row says how much. One point is a dot, none is nothing.
+function sparkHtml(pts) {
+  if (!pts.length) return '<svg class="spark" viewBox="0 0 76 30" aria-hidden="true"></svg>';
+  const lo = Math.min(...pts.map((p) => p.v));
+  const span = (Math.max(...pts.map((p) => p.v)) - lo) || 1;
+  const t0 = pts[0].t;
+  const tSpan = (pts[pts.length - 1].t - t0) || 1;
+  const xy = pts.map((p) => [pts.length === 1 ? 38 : 4 + ((p.t - t0) / tSpan) * 68,
+    pts.length === 1 ? 15 : 26 - ((p.v - lo) / span) * 22]);
+  const last = xy[xy.length - 1];
+  return `<svg class="spark" viewBox="0 0 76 30" aria-hidden="true">${xy.length > 1
+    ? `<polyline class="c-line" points="${xy.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ')}"/>` : ''}
+      <circle class="spark-dot" cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="3"/></svg>`;
+}
+
+function progressRowHtml(ctx, [key, m], open, range) {
+  const view = seriesView(ctx, key);
+  const pts = view.points;
+  const from = rangeFrom(range);
+  const inWin = pts.filter((p) => p.t >= from);
+  const latest = pts[pts.length - 1];
+  const sign = view.kind === 'assisted' && !view.reps ? '−' : '';
+  const plateau = ctx.hints.some((it) => it.kind === 'plateau' && sameSeries(it, view.sel));
+  const d = inWin.length > 1 ? num2(inWin[inWin.length - 1].v - inWin[0].v) : null;
+  const gain = d != null && d !== 0 && (view.lowerIsBetter ? d < 0 : d > 0);
+  const delta = plateau ? 'plateau' : d == null ? '' : d === 0 ? 'steady'
+    : `${d > 0 ? '+' : '−'}${Math.abs(d)} ${view.valueUnit}`;
+  return `<button type="button" class="prog-row${open ? ' sel' : ''}" data-key="${esc(key)}"
+      aria-expanded="${open}">
+      <span class="pr-main"><span class="pr-name">${esc(machineName(m))}</span>
+        <span class="pr-sub">${Number.isFinite(m.last) ? `last ${esc(fmtDay(m.last))}` : ''}</span></span>
+      ${sparkHtml(inWin)}
+      <span class="pr-val">${latest ? `${sign}${num2(latest.v)} ${esc(view.valueUnit)}` : '—'}
+        <span class="pr-delta${plateau ? ' flat' : gain ? ' up' : ''}">${esc(delta)}</span></span>
+    </button>${open ? `
+    <div class="prog-detail">
+      <p class="muted prog-metric" id="chart-title"></p>
+      <div class="map-mode" id="assist-chips"></div>
+      <div class="chart-wrap" id="chart"></div>
+      <div id="chart-note"></div>
+      <div class="c-pick" id="chart-pick" role="status"></div>
+    </div>` : ''}`;
+}
+
+// The first ROW_LIMIT by last use, plus the open one wherever it ranks.
+function progressRowsHtml(ctx, range) {
+  const { recent } = ctx;
+  const key = progressClosed ? null : shownKey(recent);
   const visible = machinesExpanded ? recent
-    : recent.filter(([k], i) => i < CHIP_LIMIT || k === key);
+    : recent.filter(([k], i) => i < ROW_LIMIT || k === key);
   const more = recent.length - visible.length;
-  return visible.map(([k, m]) => `<button type="button" class="chip${k === key ? ' sel' : ''}"
-      data-key="${esc(k)}" aria-pressed="${k === key}">${esc(machineName(m))}</button>`).join('')
-    + (more ? `<button type="button" class="chip" data-more="1">+${more} more</button>` : '');
+  return visible.map((row) => progressRowHtml(ctx, row, row[0] === key, range)).join('')
+    + (more ? `<button type="button" class="btn btn-inline prog-more" data-more="1">Show all ${
+      recent.length} machines</button>` : '');
 }
 
 // plain .chip, not .chip.sm: the small chip leaves "All" 40px wide
@@ -501,66 +580,48 @@ const rangeChipsHtml = (range) => RANGES.map(([k, label]) => `<button type="butt
 const progressCard = {
   html: ({ recent, s }) => `
     <section class="card" id="progress-card">
-      <h2 id="chart-title">Progress</h2>
+      <h2>Progress</h2>
       ${recent.length ? `
-      <div class="chip-select scroll" id="machine-chips">${machineChipsHtml(recent)}</div>
       <div class="map-mode" id="range-chips">${rangeChipsHtml(rangeOf(s))}</div>
-      <div class="map-mode" id="assist-chips"></div>
-      <div class="chart-wrap" id="chart"></div>
-      <div id="chart-note"></div>
-      <div class="c-pick" id="chart-pick" role="status"></div>`
+      <div class="prog-rows" id="machine-chips"></div>`
     // a filter combination can leave no machine at all — say so
     : '<p class="muted">No machines match this filter.</p>'}
     </section>`,
   wire(root, ctx) {
     const { workouts, recent, s, unit, hints } = ctx;
     if (!recent.length) return;
-    const chipsEl = root.querySelector('#machine-chips');
+    const rowsEl = root.querySelector('#machine-chips');
     const rangeEl = root.querySelector('#range-chips');
-    const chartEl = root.querySelector('#chart');
-    const noteEl = root.querySelector('#chart-note');
-    const pickEl = root.querySelector('#chart-pick');
-    const chartTitle = root.querySelector('#chart-title');
-    const assistEl = root.querySelector('#assist-chips');
 
-    // Redraws THIS card's parts only: the chart handlers close over
-    // chartEl, so re-rendering an ancestor would leave them on a dead node.
+    // Redraws THIS card's rows and, under the open one, its chart. The rows
+    // are written whole, so #chart is a NEW node per draw and is looked up
+    // again each time — the chart's handlers are properties of that node,
+    // and nothing outside this function may re-render it mid-gesture.
     const drawProgress = () => {
-      chipsEl.innerHTML = machineChipsHtml(recent);
-      revealSelected(chipsEl);
       const range = rangeOf(getSettings());
       rangeEl.innerHTML = rangeChipsHtml(range);
+      rowsEl.innerHTML = progressRowsHtml(ctx, range);
+      if (progressClosed) return;
       const key = shownKey(recent);
       const m = new Map(recent).get(key);
-      const sel = decodeKey(key);
+      const chartEl = root.querySelector('#chart');
+      const noteEl = root.querySelector('#chart-note');
+      const pickEl = root.querySelector('#chart-pick');
+      const chartTitle = root.querySelector('#chart-title');
+      const assistEl = root.querySelector('#assist-chips');
+      const { sel, series, kind, reps, points, metric, valueUnit } = seriesView(ctx, key);
       // the plateau hint for exactly this machine AND exercise — a hint
       // about another exercise on the same machine says nothing about
       // this chart
       noteEl.innerHTML = hints.filter((it) => it.kind === 'plateau' && sameSeries(it, sel))
         .map((it) => hintHtml(it)).join('');
-      const series = machineSeries(workouts, sel.machineId, sel.exercise, sel.grip);
+      assistEl.hidden = kind !== 'assisted'; // an empty row would still take its margin
       if (!series.length) { // an entry without sets: nothing to plot
-        chartTitle.textContent = 'Progress';
+        chartTitle.textContent = '';
         lineChart(chartEl, []);
         pickEl.innerHTML = '';
         return;
       }
-      // The shape of the newest entry decides the metric (machineSeries
-      // already dropped entries of any other shape); bodyweight progress
-      // lives in reps until extra weight shows up.
-      const kind = series[series.length - 1].kind;
-      const reps = (kind === 'bodyweight' && !series.some((p) => p.top.weight > 0))
-        || (kind === 'assisted' && assistViewOf(getSettings()) === 'reps');
-      const pointValue = (p) => (kind === 'cardio' ? p.top.distance : reps ? p.top.reps : p.top.weight);
-      // a reps chart plots only workouts whose reps are KNOWN: a set logged
-      // by weight alone (Minimal mode) reads 0 in the series, never "0 reps"
-      const points = series.filter((p) => !reps || p.top.reps > 0)
-        .map((p) => ({ t: p.t, v: pointValue(p), workoutId: p.workoutId, e1rm: p.e1rm }));
-      const metric = kind === 'cardio' ? `top distance (${distUnit(s)})`
-        : kind === 'bodyweight' ? (reps ? 'top reps' : `top added weight (${unit})`)
-          : kind === 'assisted' ? (reps ? 'reps at the least assist' : `assist (${unit}) — lower is stronger`)
-            : `top set weight (${unit})`;
-      assistEl.hidden = kind !== 'assisted'; // an empty row would still take its margin
       assistEl.innerHTML = kind === 'assisted' ? ASSIST_VIEWS.map(([k, label]) => `<button type="button"
         class="chip${(reps ? 'reps' : 'assist') === k ? ' sel' : ''}" data-view="${k}"
         aria-pressed="${(reps ? 'reps' : 'assist') === k}">${label}</button>`).join('') : '';
@@ -583,9 +644,9 @@ const progressCard = {
           : '';
       };
 
-      chartTitle.textContent = `Progress — ${metric}`;
+      chartTitle.textContent = metric;
       lineChart(chartEl, points, {
-        unit: kind === 'cardio' ? distUnit(s) : reps ? 'reps' : unit,
+        unit: valueUnit,
         label: `Progress: ${machineName(m)} — ${metric} over time`,
         name: kind === 'cardio' ? 'Top distance' : reps ? 'Top reps' : kind === 'assisted' ? 'Least assist' : 'Top set',
         // e1RM only where it is valid: loaded strength sets of 1–10 reps
@@ -603,27 +664,42 @@ const progressCard = {
       fillPick(shown);
     };
 
-    chipsEl.addEventListener('click', (e) => {
-      const chip = e.target.closest('.chip');
-      if (!chip) return;
-      // "+N more" sits at the END of the scrolled row: the chips it reveals
-      // appear where the thumb is, so the row keeps its scroll instead of
-      // snapping back to the selected chip at the start
-      const keep = chip.dataset.more ? chipsEl.scrollLeft : null;
-      if (chip.dataset.more) {
+    // ONE listener for everything in the rows: the chart, its chips and its
+    // "Open workout ›" are rewritten with them, so none can carry its own.
+    rowsEl.addEventListener('click', (e) => {
+      // "Open workout ›" — the same workout, with its sets and its editor
+      const open = e.target.closest('.pick-open');
+      if (open) {
+        focusWorkoutId = open.dataset.wid;
+        screen = 'workouts';
+        renderHistory(root);
+        return;
+      }
+      const assist = e.target.closest('.chip');
+      if (assist) {
+        saveSettings({ ...getSettings(), historyAssistView: assist.dataset.view });
+        keepFocus(root, drawProgress);
+        return;
+      }
+      // the rows it reveals take its place, right where the thumb is
+      if (e.target.closest('.prog-more')) {
         machinesExpanded = true;
-      } else if (chip.dataset.key !== shownKey(recent)) {
-        pickedMachine = chip.dataset.key;
-        pickedT = null; // a point of another machine means nothing here
+        keepFocus(root, drawProgress);
+        return;
+      }
+      const row = e.target.closest('.prog-row');
+      if (!row) return;
+      const key = row.dataset.key;
+      if (!progressClosed && key === shownKey(recent)) {
+        progressClosed = true; // the open row again: closed
+      } else {
+        progressClosed = false;
+        if (key !== pickedMachine) pickedT = null; // a point of another machine means nothing here
+        pickedMachine = key;
       }
       keepFocus(root, drawProgress);
-      if (keep != null) chipsEl.scrollLeft = keep;
-    });
-    assistEl.addEventListener('click', (e) => {
-      const chip = e.target.closest('.chip');
-      if (!chip) return;
-      saveSettings({ ...getSettings(), historyAssistView: chip.dataset.view });
-      keepFocus(root, drawProgress);
+      // the chart that closed above this row took its height with it
+      keepInView(root, `.prog-row[data-key="${cssStr(key)}"]`);
     });
     rangeEl.addEventListener('click', (e) => {
       const chip = e.target.closest('.chip');
@@ -633,14 +709,6 @@ const progressCard = {
       // the Muscles card counts the same window (its listener sits on the body)
       const muscles = root.querySelector('#muscle-body');
       if (muscles && ctx.allMuscles.length) muscles.innerHTML = muscleBodyHtml(ctx);
-    });
-    // "Open workout ›" — the same workout, with its sets and its editor
-    pickEl.addEventListener('click', (e) => {
-      const open = e.target.closest('.pick-open');
-      if (!open) return;
-      focusWorkoutId = open.dataset.wid;
-      screen = 'workouts';
-      renderHistory(root);
     });
     drawProgress();
   },

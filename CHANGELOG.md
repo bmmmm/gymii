@@ -5,6 +5,19 @@ the `APP_VERSION` it went out as where it had one (Settings shows the
 installed build). Moved verbatim out of TODO.md on 2026-10-23, which now
 holds open work only.
 
+## 2026-12-17r
+
+Shipped 2026-12-17 (`2026-12-17r`): **History's Progress card is a list of
+machines instead of a chip row with one chart** — step 2 of the overview
+rebuild. Every machine is a row: name, last day trained, a small trend
+line, the latest value and what it gained inside the chosen range ("+5
+kg"), or "plateau" where the plateau hint applies — so the whole gym reads
+at a glance without tapping through chips. A tap opens the full chart
+right under its row, with the picked day, its sets and "Open workout ›" as
+before; a second tap closes it. Five rows show, "Show all N machines"
+brings the rest. On a 320px phone a long name wraps onto a second line
+instead of being cut after eight letters.
+
 ## 2026-12-17q
 
 Shipped 2026-12-17 (`2026-12-17q`): **History's week card is one number
