@@ -834,7 +834,9 @@ a 320px phone a 3×2 machine is ~13×9 px — a drag on it was a lottery.
 editor never strands the app without its tabbar), resets drag/tap state,
 and on the way out drops a selection that only exists on the plan
 (zones, walls, outline) and every lock. The machine card on the page
-starts with "‹ All of the gym" and offers "Show on the floor plan"
+starts with "‹ All of the gym", ends with the same way back (`#props-close`,
+in the editor "Done with this machine": deselects — the card is three
+screens long), and offers "Show on the floor plan"
 (`#props-map`: opens the editor on it, pulsed). Unlocking happens only in
 the editor: `addItem` from the page just opens the card.
 THE ITEM BAR (`#item-bar`, ONE delegated click listener, contents
@@ -1046,7 +1048,9 @@ layout IN THE TAP too and write only their parts, objects key by key (`applySide
 another writer added since survives, a key it changed survives unless the
 edit changed that key, a machine it deleted stays deleted, and an undone
 delete comes back at its old index. A save that changes nothing writes
-nothing and records no step.
+nothing and records no step. A two-tap Delete scrolls the view back to
+its top: the plan the item left and the Undo button are both there, and
+the button itself sits at the foot of a long card.
 
 ## `app/js/settings.js`
 
