@@ -129,6 +129,8 @@ const layerRow = (item) => `
     </div>`;
 
 // --- the machine list editor's pure parts (its wiring lives in renderGym) ---
+// how many rows the Machines card's overview shows before it folds
+const OVERVIEW_ROWS = 8;
 const TYPE_OPTIONS = [['', 'Strength'], ['cardio', 'Cardio'], ['bodyweight', 'Bodyweight'], ['assisted', 'Assisted']];
 // ids from a template are untrusted text; `CSS` does not exist in the
 // logic tests' Node, where the selector is never resolved anyway
@@ -213,6 +215,10 @@ export function renderGym(root) {
   // the map and the card, so a round of "tap machine, fix it, back" never
   // re-expands it by hand. Dies with the editor like everything else here.
   let listOpen = false;
+  // The Machines card's overview folds past OVERVIEW_ROWS rows, so a big
+  // gym does not push the Floor plan card a screen down; unfolded it stays
+  // so for this visit (allOpen), like listOpen.
+  let allOpen = false;
   // One-shot hint for a refused machine number, shown on the next card render.
   let numMsg = '';
   let numMsgShown = false; // a stale hint goes with the next accepted number
@@ -786,7 +792,12 @@ export function renderGym(root) {
       if (WALL_SNAPPED.has(fixtureType)) snapDoorToWall(layout, item); // born on a wall
       layout.shapes.push(item);
     } else {
-      item = { id: uid(), kind: 'line', x: snap(g.w / 2 - 4 + off), y: snap(g.h / 2 + off), w: 8, h: 0 };
+      // A wall is no solid item — it may cross anything — but born across
+      // the machine just added (both start mid-floor) it reads as a strike
+      // through it. So it looks for the nearest clear strip, one unit of
+      // air on either side, the way a machine looks for its free spot.
+      const pos = freeSpot(layout, snap(g.w / 2 - 4 + off), snap(g.h / 2 + off) - 1, 8, 2);
+      item = { id: uid(), kind: 'line', x: pos.x, y: pos.y + 1, w: 8, h: 0 };
       layout.shapes.push(item);
     }
     save();
@@ -1208,6 +1219,27 @@ export function renderGym(root) {
     return `<div class="mlist" id="machine-list">${rows}</div>`;
   }
 
+  // THE OVERVIEW: every machine as one tappable row — number, label, its
+  // primary muscles — on the Machines card. A machine's card (grips,
+  // exercises, settings: nothing the list editor has) was reachable only
+  // by knowing its number for Find, or by hitting it on the plan.
+  function machineOverviewHtml() {
+    if (!layout.machines.length) return '';
+    const all = [...layout.machines].sort((a, b) => a.num - b.num);
+    // one row more than the fold would show is no reason for a fold
+    const shown = allOpen || all.length <= OVERVIEW_ROWS + 1 ? all : all.slice(0, OVERVIEW_ROWS);
+    return `<div class="mach-list" id="machine-overview">
+      ${shown.map((m) => `<button type="button" class="mach-row" data-id="${esc(m.id)}">
+        <span class="mach-num">${esc(m.num)}</span>
+        <span class="mach-text"><span class="mach-label">${esc(m.label)}</span>${m.muscles?.length
+    ? `<span class="mach-sub">${esc(m.muscles.join(', '))}</span>` : ''}</span>
+        <span class="mach-go" aria-hidden="true">›</span>
+      </button>`).join('')}
+      ${shown.length < all.length
+    ? `<button type="button" id="overview-all" class="btn">Show all ${all.length} machines</button>` : ''}
+    </div>`;
+  }
+
   // One delegated listener per event on the list, not one per control —
   // the rows are re-rendered whole whenever a muscle changes.
   function wireMachineList() {
@@ -1465,7 +1497,7 @@ export function renderGym(root) {
           <button id="machines-add" class="btn btn-primary">+ Machine</button>
           <button id="edit-machines" class="btn">${listOpen
     ? 'Hide the list' : `Edit all machines (${layout.machines.length})`}</button>
-          ${listOpen ? refusedHtml + machineListHtml() : ''}
+          ${listOpen ? refusedHtml + machineListHtml() : machineOverviewHtml()}
         </section>
         <section class="card">
           <h2>Floor plan</h2>
@@ -1588,6 +1620,18 @@ export function renderGym(root) {
       nameEl.addEventListener('change', () => {
         nameEl.value = commitText(GYM, 'name', nameEl.value);
         save();
+      });
+      // the overview: a row opens its machine's card, where the overview began
+      props.querySelector('#machine-overview')?.addEventListener('click', (e) => {
+        if (e.target.closest?.('#overview-all')) {
+          allOpen = true;
+          renderProps();
+          return;
+        }
+        const id = e.target.closest?.('.mach-row')?.dataset.id;
+        if (!id || !layout.machines.some((m) => m.id === id)) return;
+        select(id);
+        root.scrollTo?.(0, 0);
       });
       props.querySelector('#machines-add').addEventListener('click', () => {
         addItem('machine');
