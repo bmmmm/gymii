@@ -391,7 +391,7 @@ assert.ok(root.innerHTML.includes('bar-fill'), 'rows carry usage bars');
 const pressed = (mu) => new RegExp(`data-muscle="${mu}" aria-pressed="true"`).test(root.innerHTML);
 let rowScroll = null;
 byId.set('.muscle-row[data-muscle="Lats"]', stubEl({ scrollIntoView(o) { rowScroll = o; } }));
-root.querySelector('#muscle-list').listeners.click(clickOn('.muscle-row', { muscle: 'Lats' }));
+root.querySelector('#muscle-body').listeners.click(clickOn('.muscle-row', { muscle: 'Lats' }));
 assert.ok(onOverview() && pressed('Lats'), 'the row shows its filter is on');
 assert.deepEqual(rowScroll, { block: 'center' },
   'the tapped row is kept under the thumb — Muscles is the last card, the view resizes above it');
@@ -403,25 +403,25 @@ assert.ok(root.innerHTML.includes('Showing: Lats'), 'the list names the muscle')
 backToOverview();
 
 // the same row again clears it
-root.querySelector('#muscle-list').listeners.click(clickOn('.muscle-row', { muscle: 'Lats' }));
+root.querySelector('#muscle-body').listeners.click(clickOn('.muscle-row', { muscle: 'Lats' }));
 assert.ok(!pressed('Lats') && !root.innerHTML.includes('All muscles'), 're-tap clears the filter');
 assert.ok(chips().includes('#14 Leg press'), 'and the full view comes back');
 
 // a muscle with zero sets still filters (the "neglected groups" feature) —
 // the Progress picker states its emptiness instead of rendering optionless
-root.querySelector('#muscle-list').listeners.click(clickOn('.muscle-row', { muscle: 'Chest' }));
+root.querySelector('#muscle-body').listeners.click(clickOn('.muscle-row', { muscle: 'Chest' }));
 assert.ok(root.innerHTML.includes('No machines match this filter'),
   'the chart picker explains an empty machine list');
 assert.deepEqual(chips(), [], 'and renders no chip');
 // the reset row carries a pressed state like every other row in the group
 assert.ok(/data-muscle=""\s+aria-pressed="false"/.test(root.innerHTML),
   'the All-muscles reset row announces its unpressed state');
-root.querySelector('#muscle-list').listeners.click(clickOn('.muscle-row', { muscle: '' }));
+root.querySelector('#muscle-body').listeners.click(clickOn('.muscle-row', { muscle: '' }));
 
 // name × muscle can produce nothing — the list says so, and the card still
 // lists every muscle so the filter is never a dead end
 root.querySelector('#name-filter').listeners.click(clickOn('.chip', { name: 'Pull day' }));
-root.querySelector('#muscle-list').listeners.click(clickOn('.muscle-row', { muscle: 'Quads' }));
+root.querySelector('#muscle-body').listeners.click(clickOn('.muscle-row', { muscle: 'Quads' }));
 assert.ok(root.innerHTML.includes('data-muscle="Lats"'),
   'other muscles stay reachable while one is selected');
 openWorkouts();
@@ -454,11 +454,11 @@ const savedFiltered = store.getWorkouts().find((w) => w.id === 'mw3');
 assert.equal(savedFiltered.entries.length, 2,
   'a save under a muscle filter keeps the entries that did not match');
 backToOverview();
-root.querySelector('#muscle-list').listeners.click(clickOn('.muscle-row', { muscle: 'Quads' }));
+root.querySelector('#muscle-body').listeners.click(clickOn('.muscle-row', { muscle: 'Quads' }));
 
 // a freshly logged past workout resets the muscle filter, or it could
 // vanish behind it and never open in edit mode
-root.querySelector('#muscle-list').listeners.click(clickOn('.muscle-row', { muscle: 'Lats' }));
+root.querySelector('#muscle-body').listeners.click(clickOn('.muscle-row', { muscle: 'Lats' }));
 openWorkouts();
 root.querySelector('#past-date').value = '2026-08-04';
 root.querySelector('#past-time').value = '09:00';
@@ -470,7 +470,7 @@ assert.ok(list().innerHTML.includes('edit-save'),
 // the filter clears itself when its muscle leaves the layout, and orphaned
 // sets are counted instead of silently dropped
 backToOverview();
-root.querySelector('#muscle-list').listeners.click(clickOn('.muscle-row', { muscle: 'Lats' }));
+root.querySelector('#muscle-body').listeners.click(clickOn('.muscle-row', { muscle: 'Lats' }));
 assert.ok(pressed('Lats') && root.innerHTML.includes('All muscles'));
 store.saveLayout({ ...store.getLayout(), machines: store.getLayout().machines.filter((m) => m.id !== 'm2') });
 render();
@@ -583,6 +583,66 @@ list().listeners.click(clickOn('.edit-w', { wid: 'wbare' }));
   assert.deepEqual(saved.entries[0].sets, [{ weight: 60, at: Date.UTC(2026, 7, 12, 10, 5) }, { weight: 60, reps: 8 }],
     'Save keeps the untouched set rep-less and gives the filled one its reps');
   assert.deepEqual(saved.entries[1].sets, [{ reps: 12 }], 'and the bodyweight set weight-less — absent, never 0');
+}
+
+// --- machine settings (Seat, Pad …) are editable in the editor ---
+{
+  const keep = store.getLayout();
+  store.saveLayout({ ...keep, machines: [...keep.machines,
+    { id: 'mset', num: 31, label: 'Chest press', x: 44, y: 8, w: 4, h: 3, settingsFields: ['Seat', 'Pad'], muscles: ['Chest'] }] });
+  store.saveWorkouts([...store.getWorkouts(), {
+    id: 'wset', startedAt: Date.UTC(2026, 7, 13, 10), finishedAt: Date.UTC(2026, 7, 13, 11),
+    entries: [{ ...entry('mset', 31, 'Chest press', [{ reps: 10, weight: 40 }]), settings: { Seat: '4', Old: 'x' } },
+      entry('mbare', 9, 'Hip thrust', [{ reps: 8, weight: 60 }])],
+  }]);
+  render();
+  list().listeners.click(clickOn('.edit-w', { wid: 'wset' }));
+  const html = list().innerHTML;
+  const fields = [...html.matchAll(/class="edit-setting" data-ei="(\d)" data-field="([^"]+)"\s+value="([^"]*)"/g)]
+    .map((m) => m.slice(1));
+  assert.deepEqual(fields, [['0', 'Seat', '4'], ['0', 'Pad', ''], ['0', 'Old', 'x']],
+    'the machine\'s own fields first, then what the entry still carries; a machine without settings shows none');
+  const change = (field, value) => list().listeners.change({ target: { value,
+    dataset: { ei: '0', field }, classList: { contains: (c) => c === 'edit-setting' }, closest: () => null } });
+  change('Seat', ' 5 ');
+  change('Pad', 'low');
+  list().listeners.click(clickOn('.edit-save'));
+  assert.deepEqual(store.getWorkouts().find((w) => w.id === 'wset').entries[0].settings,
+    { Seat: '5', Old: 'x', Pad: 'low' }, 'Save writes them trimmed and keeps the untouched one');
+  assert.ok(list().innerHTML.includes('Seat 5, Old x, Pad low'), 'and the list line shows them');
+  store.saveLayout(keep);
+  store.saveWorkouts(store.getWorkouts().filter((w) => w.id !== 'wset'));
+  render();
+}
+
+// --- the Muscles card counts the window the range chips pick ---
+{
+  const keep = store.getLayout();
+  const keepW = store.getWorkouts();
+  store.saveLayout({ ...keep, machines: [
+    { id: 'mwin', num: 41, label: 'Calf raise', x: 2, y: 2, w: 4, h: 3, settingsFields: [], muscles: ['Calves'] }] });
+  const day = 864e5;
+  const at = (ago, n) => ({ id: `win${ago}`, startedAt: Date.now() - ago * day, finishedAt: Date.now() - ago * day + 36e5,
+    entries: [entry('mwin', 41, 'Calf raise', Array.from({ length: n }, () => ({ reps: 10, weight: 20 })))] });
+  store.saveWorkouts([at(200, 5), at(60, 3), at(2, 2)]);
+  const count = () => root.innerHTML.match(/data-muscle="Calves"[\s\S]*?m-count">([^<]*)</)?.[1];
+  store.saveSettings({ ...store.getSettings(), historyRange: 'all' });
+  enter();
+  assert.equal(count(), '10 sets · 3 workouts', 'All: every workout counts');
+  root.querySelector('#muscle-body').listeners.click({ target: { closest: (sel) =>
+    (sel === '#muscle-range .chip' ? { dataset: { range: '4w' } } : null) } });
+  assert.equal(store.getSettings().historyRange, '4w', 'a range chip on the Muscles card sets the shared range');
+  assert.equal(count(), '2 sets · 1 workout', '4 wk: only the last four weeks');
+  // the Progress card's chips move the Muscles rows too, without a full render
+  const body = root.querySelector('#muscle-body');
+  root.querySelector('#range-chips').listeners.click(clickOn('.chip', { range: '12w' }));
+  assert.ok(/data-muscle="Calves"[\s\S]*?m-count">5 sets · 2 workouts</.test(body.innerHTML),
+    'a Progress range tap redraws the Muscles rows for the new window');
+  assert.ok(body.innerHTML.includes('data-range="12w" aria-pressed="true"'), 'and its chips show the same range');
+  store.saveSettings({ ...store.getSettings(), historyRange: 'all' });
+  store.saveLayout(keep);
+  store.saveWorkouts(keepW);
+  render();
 }
 
 // --- machine chips: the first eight, "+N more", the shown one always ---
@@ -856,10 +916,10 @@ assert.ok(/class="chip sel"\s+data-wid="ps2"/.test(pathChips()), 'a tab tap goes
   store.saveWorkouts(store.getWorkouts().map((w) => (w.id === 'ps2' || w.id === 'bare' ? { ...w, name: 'Live' } : w)));
   render();
   root.querySelector('#name-filter').listeners.click(clickOn('.chip', { name: 'Live' }));
-  root.querySelector('#muscle-list').listeners.click(clickOn('.muscle-row', { muscle: 'Calves' }));
+  root.querySelector('#muscle-body').listeners.click(clickOn('.muscle-row', { muscle: 'Calves' }));
   assert.ok(root.innerHTML.includes('<p class="muted">No live-logged workout trained this muscle.</p>'),
     'a name with routes is not blamed for what the muscle filter hid');
-  root.querySelector('#muscle-list').listeners.click(clickOn('.muscle-row', { muscle: 'Calves' }));
+  root.querySelector('#muscle-body').listeners.click(clickOn('.muscle-row', { muscle: 'Calves' }));
   root.querySelector('#name-filter').listeners.click(clickOn('.chip', { name: '' }));
   store.saveLayout(keepLayout);
 }
@@ -1103,7 +1163,7 @@ mem.set(layoutKey, savedLayout);
 
   // 2. muscle rows (renderHistory)
   expectKept('muscle-list', { muscle: 'Back' },
-    () => root.querySelector('#muscle-list').listeners.click(clickOn('.muscle-row', { muscle: 'Back' })),
+    () => root.querySelector('#muscle-body').listeners.click(clickOn('.muscle-row', { muscle: 'Back' })),
     'muscle row');
   assert.ok(root.innerHTML.includes('All muscles'), 'muscle row: the tap really filtered');
 
@@ -1177,11 +1237,11 @@ mem.set(layoutKey, savedLayout);
     { id: 'kf1', startedAt: Date.now() - 864e5, finishedAt: Date.now() - 864e5 + 3600e3,
       entries: [entry('bx', 18, 'Chest press', [{ reps: 10, weight: 50 }])] }]);
   enter();
-  root.querySelector('#muscle-list').listeners.click(clickOn('.muscle-row', { muscle: 'Chest' }));
+  root.querySelector('#muscle-body').listeners.click(clickOn('.muscle-row', { muscle: 'Chest' }));
   const muscleHtml = () => { const h = root.innerHTML; const i = h.indexOf('id="muscle-list"'); return h.slice(i, h.indexOf('</section>', i)); };
   assert.equal(textOf(buttonsOf(muscleHtml())[0]), 'All muscles', '"All muscles": the first control of its list');
   const all = stand('muscle-list', { muscle: '' }, buttonsOf(muscleHtml()), 0,
-    () => root.querySelector('#muscle-list').listeners.click(clickOn('.muscle-row', { muscle: '' })), muscleHtml);
+    () => root.querySelector('#muscle-body').listeners.click(clickOn('.muscle-row', { muscle: '' })), muscleHtml);
   assert.ok(!muscleHtml().includes('All muscles'), '"All muscles": the tap removed the control itself');
   assert.ok(all.at?.startsWith('Chest'), '"All muscles": the focus lands on the list\'s first row');
   store.saveWorkouts([]);

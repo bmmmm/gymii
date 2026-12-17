@@ -221,31 +221,36 @@ function wireNameFilter(root) {
 // Usage per muscle group over the name-filtered list — every row is also
 // the filter for that muscle. Computing over `byName` (not `workouts`) is
 // what keeps other muscles reachable while one is selected.
-const muscleCard = {
-  html({ allMuscles, byName, layout, hints }) {
-    if (!allMuscles.length) return '';
-    const usage = usageByMuscle(byName, layout);
-    // a secondary set is worth half (stats.js does the same): the bar and
-    // the order follow that weight, the line says the secondary share apart
-    const weighted = (r) => r.sets + r.secondary / 2;
-    const rows = allMuscles
-      .map((mu) => ({ mu, ...(usage.get(mu) ?? { sets: 0, secondary: 0, workouts: 0 }) }))
-      .sort((a, b) => weighted(b) - weighted(a) || a.mu.localeCompare(b.mu));
-    const max = (rows[0] && weighted(rows[0])) || 1;
-    // sets whose machine is gone or untagged — count them, or the card
-    // silently disagrees with the workout list's totals. Cardio is no
-    // muscle set (usageByMuscle skips it, like the hints), so its sets
-    // are not "lost" either — tagged or not, live or (by the entry's
-    // flag) gone.
-    const byId = new Map(layout.machines.map((m) => [m.id, m]));
-    const lost = byName.reduce((n, w) => n + w.entries.reduce((k, e) => {
-      const m = byId.get(e.machineId);
-      if (m ? m.cardio : e.cardio) return k;
-      return k + (m?.muscles?.length || m?.secondaryMuscles?.length ? 0 : e.sets.length);
-    }, 0), 0);
-    return `
-    <section class="card">
-      <h2>Muscles</h2>
+// The rows count the SAME window the Progress chart shows
+// (`settings.historyRange`): a lifetime total said nothing about what is
+// trained now — a muscle dropped three months ago still led the list. Both
+// cards carry the range chips and either row sets both. The muscle FILTER
+// stays unwindowed: it narrows the workout list, which has every workout.
+const muscleBodyHtml = ({ allMuscles, byName, layout, hints }) => {
+  const range = rangeOf(getSettings());
+  const from = rangeFrom(range);
+  const windowed = byName.filter((w) => w.startedAt >= from);
+  const usage = usageByMuscle(windowed, layout);
+  // a secondary set is worth half (stats.js does the same): the bar and
+  // the order follow that weight, the line says the secondary share apart
+  const weighted = (r) => r.sets + r.secondary / 2;
+  const rows = allMuscles
+    .map((mu) => ({ mu, ...(usage.get(mu) ?? { sets: 0, secondary: 0, workouts: 0 }) }))
+    .sort((a, b) => weighted(b) - weighted(a) || a.mu.localeCompare(b.mu));
+  const max = (rows[0] && weighted(rows[0])) || 1;
+  // sets whose machine is gone or untagged — count them, or the card
+  // silently disagrees with the workout list's totals. Cardio is no
+  // muscle set (usageByMuscle skips it, like the hints), so its sets
+  // are not "lost" either — tagged or not, live or (by the entry's
+  // flag) gone.
+  const byId = new Map(layout.machines.map((m) => [m.id, m]));
+  const lost = windowed.reduce((n, w) => n + w.entries.reduce((k, e) => {
+    const m = byId.get(e.machineId);
+    if (m ? m.cardio : e.cardio) return k;
+    return k + (m?.muscles?.length || m?.secondaryMuscles?.length ? 0 : e.sets.length);
+  }, 0), 0);
+  return `
+      <div class="map-mode" id="muscle-range">${rangeChipsHtml(range)}</div>
       <div id="muscle-list">
         ${muscleFilter ? `<button type="button" class="muscle-row" data-muscle=""
           aria-pressed="false">All muscles</button>` : ''}
@@ -261,12 +266,31 @@ const muscleCard = {
         </button>${hints.filter((it) => it.muscle === r.mu).map((it) => hintHtml(it, 'muscle-hint')).join('')}`).join('')}
       </div>
       ${lost ? `<p class="muted">${plural(lost, 'set')} can't be attributed —
-        their machine is gone or has no muscles tagged.</p>` : ''}
+        their machine is gone or has no muscles tagged.</p>` : ''}`;
+};
+
+const muscleCard = {
+  html(ctx) {
+    if (!ctx.allMuscles.length) return '';
+    return `
+    <section class="card">
+      <h2>Muscles</h2>
+      <div id="muscle-body">${muscleBodyHtml(ctx)}</div>
     </section>`;
   },
-  // one delegated listener: a muscle row toggles its filter
-  wire(root) {
-    root.querySelector('#muscle-list')?.addEventListener('click', (e) => {
+  // one delegated listener on the body (the Progress range chips rewrite
+  // what is in it): a muscle row toggles its filter, a range chip the window
+  wire(root, ctx) {
+    root.querySelector('#muscle-body')?.addEventListener('click', (e) => {
+      const chip = e.target.closest('#muscle-range .chip');
+      if (chip) {
+        saveSettings({ ...getSettings(), historyRange: chip.dataset.range });
+        // the Progress chart shows the same window: the whole view follows
+        keepFocus(root, () => renderHistory(root));
+        // the rows under the chips re-sort; the chips stay under the thumb
+        keepInView(root, '#muscle-range');
+        return;
+      }
       const row = e.target.closest('.muscle-row');
       if (!row) return;
       const m = row.dataset.muscle;
@@ -400,16 +424,22 @@ const rangeOf = (s) => (RANGES.some(([k]) => k === s.historyRange) ? s.historyRa
 const ASSIST_VIEWS = [['assist', 'Assist'], ['reps', 'Reps']];
 const assistViewOf = (s) => (s.historyAssistView === 'reps' ? 'reps' : 'assist');
 
+// Where a range starts: -Infinity for 'all'. Shared by the Progress chart
+// and the Muscles card, so "12 wk" is the same twelve weeks on both.
+function rangeFrom(range, now = Date.now()) {
+  if (range === 'all') return -Infinity;
+  const from = new Date(now); // calendar steps, not ms multiples (DST)
+  if (range === '1y') from.setFullYear(from.getFullYear() - 1);
+  else from.setDate(from.getDate() - (range === '4w' ? 28 : 84));
+  return from.getTime();
+}
+
 // The x window: the range back from now, never earlier than the machine's
 // first point. A future-dated back-log stretches it rather than vanishing.
 function domainFor(range, points, now = Date.now()) {
   const first = points[0].t;
   const end = Math.max(now, points[points.length - 1].t);
-  if (range === 'all') return [first, end];
-  const from = new Date(now); // calendar steps, not ms multiples (DST)
-  if (range === '1y') from.setFullYear(from.getFullYear() - 1);
-  else from.setDate(from.getDate() - (range === '4w' ? 28 : 84));
-  return [Math.max(from.getTime(), first), end];
+  return [Math.max(rangeFrom(range, now), first), end];
 }
 
 // The machine on show: the picked one while the filters still show it,
@@ -448,7 +478,8 @@ const progressCard = {
     // a filter combination can leave no machine at all — say so
     : '<p class="muted">No machines match this filter.</p>'}
     </section>`,
-  wire(root, { workouts, recent, s, unit, hints }) {
+  wire(root, ctx) {
+    const { workouts, recent, s, unit, hints } = ctx;
     if (!recent.length) return;
     const chipsEl = root.querySelector('#machine-chips');
     const rangeEl = root.querySelector('#range-chips');
@@ -565,6 +596,9 @@ const progressCard = {
       if (!chip) return;
       saveSettings({ ...getSettings(), historyRange: chip.dataset.range });
       keepFocus(root, drawProgress);
+      // the Muscles card counts the same window (its listener sits on the body)
+      const muscles = root.querySelector('#muscle-body');
+      if (muscles && ctx.allMuscles.length) muscles.innerHTML = muscleBodyHtml(ctx);
     });
     // "Open workout ›" — the same workout, with its sets and its editor
     pickEl.addEventListener('click', (e) => {
@@ -1007,6 +1041,10 @@ function wireWorkoutList(root, list, items, s, layout, { readOnly = false } = {}
       const v = Math.round(parseFloat(t.value));
       if (v >= 1) st.level = v; else delete st.level;
       t.value = v >= 1 ? v : '';
+    } else if (t.classList.contains('edit-setting')) {
+      // stored like the logging screen stores it: trimmed text, '' for none
+      const entry = editDraft.entries[+t.dataset.ei];
+      entry.settings = { ...entry.settings, [t.dataset.field]: t.value.trim() };
     } else if (t.classList.contains('edit-locker')) {
       editDraft.locker = t.value.trim();
     } else if (t.classList.contains('edit-name')) {
@@ -1162,6 +1200,7 @@ function editWorkoutHtml(w, s, layout, gripMsg = null) {
           <button class="x entry-del" data-ei="${ei}"
             aria-label="Remove ${esc(labelOf(e))} from this workout">✕</button></div>
         ${gripChips(w, e, ei, layout, gripMsg)}
+        ${settingFields(e, ei, layout)}
         ${e.sets.map((st, si) => `
           <div class="set-row">
             <span>Set ${si + 1}</span>
@@ -1204,6 +1243,21 @@ function editWorkoutHtml(w, s, layout, gripMsg = null) {
       <button class="btn edit-cancel">Cancel</button>
     </div>
   </details>`;
+}
+
+// The machine settings of one entry (Seat, Pad …), editable: a seat noted
+// wrong on the day, or never noted, could only be put right by logging the
+// workout again. The fields are the machine's own (Gym tab) plus whatever
+// the entry already carries — a field removed from the machine since keeps
+// its old value visible. A machine without settings shows nothing.
+function settingFields(entry, ei, layout) {
+  const machine = layout?.machines.find((m) => m.id === entry.machineId);
+  const names = [...new Set([...(machine?.settingsFields ?? []), ...Object.keys(entry.settings || {})])];
+  if (!names.length) return '';
+  return `<div class="row edit-settings">${names.map((f) => `
+    <label class="field"><span>${esc(f)}</span>
+      <input type="text" class="edit-setting" data-ei="${ei}" data-field="${esc(f)}"
+        value="${esc(entry.settings?.[f] ?? '')}" placeholder="none"></label>`).join('')}</div>`;
 }
 
 function settingsStr(entry) {

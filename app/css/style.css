@@ -287,6 +287,11 @@ input:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-col
 
 .row > .field { flex-direction: column; align-items: stretch; gap: 6px; margin: 0; }
 .row > .field > span { font-size: 13px; color: var(--muted); }
+/* Date beside Time (History's editor and "Log a past workout"): a flex
+   child is at least as wide as its content, and a date field's content is
+   its whole picker — at 320px the Time field stuck out past the card */
+.row > .field { min-width: 0; }
+.row > .field > input[type="date"], .row > .field > input[type="time"] { min-width: 0; width: 100%; }
 
 .field-block { margin: 14px 0; font-size: 15px; }
 .field-block > span { display: block; margin-bottom: 8px; color: var(--muted); font-size: 13px; }
@@ -790,6 +795,10 @@ svg .grid-line { stroke: #ffffff; stroke-opacity: 0.04; stroke-width: 0.05; }
 /* inline history edit: compact weight/reps inputs inside a set row */
 .edit-set { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; align-items: center; color: var(--muted); }
 .edit-set input { width: 60px; text-align: center; }
+/* the entry's machine settings in the editor: two to a line, a third wraps */
+.edit-settings { flex-wrap: wrap; align-items: flex-end; margin: 4px 0 8px; }
+.edit-settings > .field { flex: 1 1 110px; min-width: 0; }
+.edit-settings > .field > input[type="text"] { max-width: none; width: 100%; }
 /* a cardio row in the editor wraps its level field onto a second line at
    390px — fine, but the "Set 1" label must not break into two words over it */
 .set-row > span:first-child { white-space: nowrap; }

@@ -1830,6 +1830,19 @@ sets out (they never were muscle sets). The
 filter narrows WHOLE workouts, never entries, so the editor's Save can't
 drop non-matching machines; the card itself is computed over the
 name-only list so every muscle stays reachable while one is selected.
+The rows count the window of `settings.historyRange` — the SAME setting
+the Progress chart reads (`rangeFrom`, shared with `domainFor`), so "12 wk"
+is one period on both cards. Each card carries the range chips
+(`#range-chips`, `#muscle-range`): a tap on the Muscles chips re-renders
+the view, a tap on the Progress chips rewrites `#muscle-body` in place
+(`muscleBodyHtml`) — which is why the card's one listener sits on
+`#muscle-body`, not on the list. The muscle FILTER stays unwindowed: it
+narrows the workout list, and that list holds every workout.
+The editor shows each entry's machine settings as text fields
+(`settingFields`: the machine's own `settingsFields` first, then any key
+the entry still carries — a field removed from the machine keeps its old
+value visible), stored like the logging screen stores them: trimmed, `''`
+for none, and only a touched field is written.
 
 ## `app/js/stats.js`
 
