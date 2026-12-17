@@ -5,6 +5,18 @@ the `APP_VERSION` it went out as where it had one (Settings shows the
 installed build). Moved verbatim out of TODO.md on 2026-10-23, which now
 holds open work only.
 
+## 2026-12-17n
+
+Shipped 2026-12-17 (`2026-12-17n`): **History's editor shows the machine
+settings, and the Muscles card counts a period.** A seat or pad noted
+wrong on the day — or never noted — can now be put right in the workout
+editor: each machine there lists its settings (Seat, Thigh pad …) as
+fields. The Muscles card got the range chips of the Progress chart (4 wk ·
+12 wk · 1 yr · All) and shares their setting, so both cards always show
+the same period; a lifetime total let a muscle dropped months ago still
+lead the list. Fixed on the way: Date beside Time stuck out of the card at
+320px, in the editor and in "Log a past workout".
+
 ## 2026-12-17m
 
 Shipped 2026-12-17 (`2026-12-17m`): **the next-machine offers follow where
