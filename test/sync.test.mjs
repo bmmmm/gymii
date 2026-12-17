@@ -131,6 +131,14 @@ function fakeServer(initial = {}) {
           const { token, ...rest } = t;
           return response(201, { token, ...rest });
         }
+        if (method === 'PATCH') {
+          if (s.noRename) return response(405); // a server older than the route
+          const hit = s.tokens.find((t) => t.hash === url.split('/v1/tokens/')[1]);
+          if (!hit) return response(404);
+          hit.name = String(JSON.parse(opts.body).name).trim();
+          const { token: _t, ...rest } = hit;
+          return response(200, { ...rest, self: headers.authorization === `Bearer ${hit.token}` });
+        }
         if (method === 'DELETE') {
           const hash = url.split('/v1/tokens/')[1];
           const idx = s.tokens.findIndex((t) => t.hash === hash);
@@ -725,8 +733,23 @@ const devicesQ = await sync.listDevices(gid);
 assert.equal(devicesQ.length, 2, '15: both devices listed');
 assert.equal(devicesQ.find((d) => d.self)?.name, 'phone', '15: self follows the requester');
 
-// revoking Q's token from P cuts Q off — and only Q
+// a rename lives on the server: Q names itself, P reads the name
+const qHash = devicesQ.find((d) => d.self).hash;
+const renamed = await sync.renameDevice(gid, qHash, '  Gym\nphone ');
+assert.equal(renamed.name, 'Gym phone', '15: the name is cleaned before it is sent');
 useDevice('P');
+assert.equal((await sync.listDevices(gid)).find((d) => d.hash === qHash).name, 'Gym phone',
+  '15: the other device reads the new name');
+await assert.rejects(() => sync.renameDevice(gid, 'f'.repeat(64), 'x'), /unknown-device/,
+  '15: a device that is gone says so');
+await assert.rejects(() => sync.renameDevice(gid, qHash, 'x'.repeat(65)), /bad-name/,
+  '15: an over-long name never leaves the device');
+srv.noRename = true;
+await assert.rejects(() => sync.renameDevice(gid, qHash, 'x'), /rename-unsupported/,
+  '15: a server older than the route is named as such');
+srv.noRename = false;
+
+// revoking Q's token from P cuts Q off — and only Q
 await sync.revokeDevice(gid, devicesQ.find((d) => d.self).hash);
 useDevice('Q');
 const cut = await sync.syncNow(gid);

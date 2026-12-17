@@ -35,6 +35,7 @@ they were decided during implementation and are now part of the contract.
 | `DELETE` | `/v1/gyms/{id}` | mirrors a local gym deletion |
 | `GET` | `/v1/tokens` | the account's tokens as `[{hash, mintedAt, name, self, lastSeenAt?, kind?}]` — `self` marks the requesting token (M3 device list) |
 | `POST` | `/v1/tokens` | mint a fresh token; body `{name?, kind?}` (name ≤64 chars); `201` with the token value, which appears exactly once |
+| `PATCH` | `/v1/tokens/{hash}` | rename by full hash; body `{"name": string}` (key required, ≤64 chars after cleaning, `""` clears); `200` with the one token entry as `GET /v1/tokens` shows it; `404` unknown hash (another account's too), `400` bad hash/body/name, `413` oversize |
 | `DELETE` | `/v1/tokens/{hash}` | revoke by full hash; `409` on the account's LAST token — the lockout guard, the server CLI can always mint |
 
 - Auth: `Authorization: Bearer <device-token>` — one token per device, all
@@ -44,6 +45,14 @@ they were decided during implementation and are now part of the contract.
   device's own token never leaves it, and revoking one device never cuts
   off the others. (M1 shared the single CLI-minted token; existing setups
   keep working and simply hold one shared token until re-paired.)
+- **Renaming a device** (`PATCH /v1/tokens/{hash}`) changes the NAME
+  only: `mintedAt`, `kind` and `lastSeenAt` stay as they were, and the
+  token itself keeps working — any device of the account may rename any
+  other. The name is account metadata on the server, never part of a
+  blob, so "synced" means: every device reads it with its next
+  `GET /v1/tokens`. A server older than the endpoint answers `405`; the
+  client reports that as "server too old" (`rename-unsupported`) and
+  changes nothing. The CORS preflight lists `PATCH`.
 - **Last seen** (`lastSeenAt`, RFC 3339 UTC): the last time a request
   authenticated with that token, recorded at most once an hour — a device
   list answer ("which of these is the phone?", "is the backup still

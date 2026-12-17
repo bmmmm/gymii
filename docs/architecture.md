@@ -476,7 +476,12 @@ DEVICES & DISCOVERY (M3): pairing mints a FRESH named token per device
 over `POST /v1/tokens` (`mintPairingCode`) — a device's own token never
 leaves it, revoking one (`revokeDevice`, Devices list in the Sync card)
 never cuts the others, and the server refuses the last token (409 →
-`last-token`). `self` in `listDevices` is server-computed, and its
+`last-token`). `renameDevice(gid, hash, name)` is the
+`PATCH /v1/tokens/{hash}` of the protocol: it cleans the name the way the
+server does (line breaks → space, trim, ≤`DEVICE_NAME_MAX` code points —
+longer throws `bad-name` before any request), answers the server's entry,
+and maps 404 → `unknown-device`, 405/501 → `rename-unsupported` (a server
+from before the endpoint) and 400/413 → `bad-name`. `self` in `listDevices` is server-computed, and its
 `lastSeenAt`/`kind` pass through untouched. A minted pairing code carries
 `invite: true`; `getSyncCode` (this device's OWN token) never does — a
 redeemer retires an invite token once its own works, so a flag on an own
@@ -523,8 +528,21 @@ once per 10 min per gym, cached in module state so re-renders neither
 refetch nor drop it; only `kind:"backup"` ever triggers it. The same
 cached answer paints "Connected devices" — every token on the account,
 always on the card (no fold since 2026-12-17: the user wants the overview
-in sight), with a count, Revoke per row and "Refresh device list" for a
-fresh answer. Both writers
+in sight), with a count, ONE "Edit" per row and "Refresh device list" for
+a fresh answer. Edit unfolds that row in place (`editingDevice`, module
+state — one row at a time): a name field with chips, Save / Cancel, and
+for every device but this one the two-tap "Revoke this device" — the
+destructive action is hidden behind Edit, never on the row. Save calls
+`renameDevice` and writes the server's answer into the cache; an
+unchanged name just folds. The list is re-painted whole by every writer,
+so its clicks are ONE delegated listener on `#sync-devices-body`, and
+`paintDevices()` carries the typed name, focus and caret across a repaint
+of the row being edited (a background refresh must not eat a word).
+THE CODE PANEL (`#sync-codebox`, pairing code or this device's own code)
+replaces the two buttons that opened it, so it carries its own way out:
+"Done — hide the code" re-renders the card and reloads the device list
+after a pairing. Copy answers in the panel's own status line
+(`#sync-code-msg`), under the button — never in `#sync-msg` above the QR. Both writers
 (the background refresh and Refresh) write only into the cache
 slot that was current when their request went out — sync off empties it,
 so a late answer never comes back under a new setup — and paint only
@@ -612,7 +630,11 @@ router, no sync, no storage writes. An invisible gymii under a decoy page
 could otherwise collect the two taps of a guarded delete or of "Show sync
 code". `smoke/boot.spec.mjs` frames it and pins that.
 
-Hash-router, renders views into `#view`. MINIMAL MODE swaps the Train
+Hash-router, renders views into `#view`. `#view` spans the WINDOW and makes
+its 560px column with padding (`--gutter`, style.css): the scrollbar sits
+on the window's edge and the wheel works over the side gutters — a
+centred `max-width` scroller put its bar mid-window on a desktop. The
+tabbar pads by the same gutter, so its tabs stay under the column. MINIMAL MODE swaps the Train
 ROUTE's renderer: with the device-local `settings.minimal` on, `#train`
 renders app/js/minimal.js's `renderMinimal(view, { entry: true })` instead
 of `renderTrain`, and route() puts `body.minimal-mode` on, which hides the

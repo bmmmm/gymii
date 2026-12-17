@@ -42,6 +42,14 @@ globalThis.fetch = async (url, opts = {}) => {
       const { token, ...rest } = t;
       return response(201, { token, ...rest });
     }
+    if (method === 'PATCH') {
+      if (server.noRename) return response(405); // a server older than the route
+      const hit = server.tokens.find((t) => t.hash === url.split('/v1/tokens/')[1]);
+      if (!hit) return response(404);
+      hit.name = String(JSON.parse(opts.body).name).trim();
+      const { token: _t, ...rest } = hit;
+      return response(200, { ...rest, self: (opts.headers?.Authorization ?? '') === `Bearer ${hit.token}` });
+    }
     if (method === 'DELETE') {
       const hash = url.split('/v1/tokens/')[1];
       const idx = server.tokens.findIndex((t) => t.hash === hash);
@@ -404,11 +412,25 @@ assert.ok(!root.innerHTML.includes('>never<'), 'which is not "never" after a suc
 const copyBtn = root.querySelector('#sync-copy');
 await copyBtn.listeners.click();
 assert.equal(clipboard.text, codeMatch[1], 'Copy puts the whole code on the clipboard');
-assert.equal(root.querySelector('#sync-msg').textContent, 'Sync code copied.');
+// the answer sits under the button, in the code panel: the card's status
+// line is above the code, scrolled away on a phone
+assert.match(root.querySelector('#sync-code-msg').textContent, /^Sync code copied/);
 clipboard = { text: null, fail: true };
 await copyBtn.listeners.click();
-assert.match(root.querySelector('#sync-msg').textContent, /Clipboard blocked/,
+assert.match(root.querySelector('#sync-code-msg').textContent, /Clipboard blocked/,
   'a blocked clipboard says so instead of failing silently');
+// the panel has its own way out (2026-12-17: a shown code stayed until some
+// unrelated re-render — the user had to reload to get the card back)
+assert.ok(root.innerHTML.includes('id="sync-code-done"'), 'the code panel offers Done');
+assert.ok(!root.innerHTML.includes('id="sync-show-code"'), 'while the code is up, Show is not');
+{
+  const html = root.innerHTML;
+  root.querySelector('#sync-code-done').listeners.click();
+  assert.ok(!root.innerHTML.includes(codeMatch[1]), 'Done takes the code off the screen');
+  assert.ok(root.innerHTML.includes('id="sync-show-code"') && root.innerHTML.includes('id="sync-pair-new"'),
+    'and brings both code buttons back');
+  root.innerHTML = html; // the next block asserts the once-only mechanism itself
+}
 
 // --- exactly once: any later render takes the key back off the screen ---
 
@@ -535,7 +557,74 @@ assert.ok(!root.innerHTML.includes('sync-qr'), 'm3: shown once — the next rend
 await root.querySelector('#sync-devices-refresh').listeners.click();
 const devicesHtml = root.querySelector('#sync-devices-body').innerHTML;
 assert.ok(devicesHtml.includes('first · this device'), 'm3: self is marked');
-assert.ok(devicesHtml.includes('data-revoke'), 'm3: other devices get a revoke button');
+assert.ok(devicesHtml.includes('data-device-edit'), 'm3: every device gets its Edit');
+assert.ok(!devicesHtml.includes('data-revoke'), 'm3: Revoke is not on the row — it waits behind Edit');
+
+// --- rename a device, for every device at once (PATCH /v1/tokens/{hash}) ---
+{
+  const body = root.querySelector('#sync-devices-body');
+  const msg = () => root.querySelector('#sync-devices-msg').textContent;
+  const tap = (attr, dataset = {}) => body.listeners.click({
+    target: { closest: (sel) => (sel === `[${attr}]` ? { dataset, classList: body.classList } : null) },
+  });
+  const other = server.tokens.find((t) => t.token === 'minted-2');
+  // Edit unfolds the row: the name field, Save/Cancel, and Revoke — for a
+  // device that is not this one
+  await tap('data-device-edit', { deviceEdit: other.hash });
+  assert.ok(body.innerHTML.includes('id="sync-device-name"'), 'rename: Edit unfolds the name field');
+  assert.ok(body.innerHTML.includes(`data-revoke="${other.hash}"`), 'rename: and Revoke, behind it');
+  assert.match(body.innerHTML, /id="sync-device-name"[^>]*maxlength="64"/, 'rename: capped like the server caps');
+  // a full re-render keeps the form open — the tab re-renders on most taps
+  renderSettings(root);
+  assert.ok(root.innerHTML.includes('id="sync-device-name"'), 'rename: the open form survives a re-render');
+  // Cancel folds it, nothing sent
+  await tap('data-device-cancel');
+  assert.ok(!body.innerHTML.includes('id="sync-device-name"'), 'rename: Cancel folds the form');
+  assert.equal(other.name.startsWith('Paired '), true, 'rename: and nothing was sent');
+  // this device has no Revoke in its form
+  await tap('data-device-edit', { deviceEdit: 'b'.repeat(64) });
+  assert.ok(!body.innerHTML.includes('data-revoke'), 'rename: this device cannot revoke itself here');
+  // Save sends the name; the list shows the SERVER's answer
+  root.querySelector('#sync-device-name').value = '  Phone  ';
+  await tap('data-device-save', { deviceSave: 'b'.repeat(64) });
+  assert.equal(server.tokens[0].name, 'Phone', 'rename: the server holds the new name');
+  assert.ok(body.innerHTML.includes('Phone · this device'), 'rename: the list shows it');
+  assert.ok(!body.innerHTML.includes('id="sync-device-name"'), 'rename: and the form folds');
+  assert.match(msg(), /Renamed to "Phone"/, 'rename: said so next to the list');
+  // an unchanged name sends nothing
+  server.noRename = true;
+  await tap('data-device-edit', { deviceEdit: 'b'.repeat(64) });
+  root.querySelector('#sync-device-name').value = 'Phone';
+  await tap('data-device-save', { deviceSave: 'b'.repeat(64) });
+  assert.ok(!body.innerHTML.includes('id="sync-device-name"'), 'rename: an unchanged name just folds');
+  // a server older than the route: said plainly, the form stays for a retry
+  await tap('data-device-edit', { deviceEdit: 'b'.repeat(64) });
+  root.querySelector('#sync-device-name').value = 'Tablet';
+  await tap('data-device-save', { deviceSave: 'b'.repeat(64) });
+  assert.match(msg(), /too old to rename/, 'rename: an old server is named as the reason');
+  assert.ok(body.innerHTML.includes('id="sync-device-name"'), 'rename: and the form stays open');
+  server.noRename = false;
+  // Enter in the field saves
+  root.querySelector('#sync-device-name').value = 'first';
+  await body.listeners.keydown({ key: 'Enter', target: { id: 'sync-device-name' } });
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(server.tokens[0].name, 'first', 'rename: Enter saves');
+  // Revoke behind Edit: two taps, then the device is gone
+  await tap('data-device-edit', { deviceEdit: other.hash });
+  const revokeTarget = { dataset: { revoke: other.hash }, classList: (() => {
+    const set = new Set();
+    return { add: (c) => set.add(c), remove: (c) => set.delete(c), contains: (c) => set.has(c) };
+  })(), textContent: '', disabled: false };
+  const tapRevoke = () => body.listeners.click({
+    target: { closest: (sel) => (sel === '[data-revoke]' ? revokeTarget : null) },
+  });
+  await tapRevoke();
+  assert.ok(server.tokens.some((t) => t.hash === other.hash), 'revoke: the first tap only arms');
+  assert.equal(revokeTarget.textContent, 'Tap again to revoke');
+  await tapRevoke();
+  assert.ok(!server.tokens.some((t) => t.hash === other.hash), 'revoke: the second tap revokes');
+  assert.match(msg(), /Device revoked/);
+}
 // the overview stands on the card by itself: a re-render paints it from the
 // cached answer, no tap, no fold — and says how many there are
 root.querySelector('#sync-devices-body').innerHTML = '';
@@ -818,13 +907,13 @@ try {
   const devEl = root.querySelector('#sync-devices-refresh');
   await devEl.listeners.click();
   const devHtml = root.querySelector('#sync-devices-body').innerHTML;
-  assert.match(devHtml, /phone · this device\s*<span class="muted">· seen just now</, 'health: self, seen now');
-  assert.match(devHtml, /mac-mini · backup\s*<span class="muted">· seen 3 days ago</, 'health: the backup is labelled');
-  assert.match(devHtml, new RegExp(`tablet\\s*<span class="muted">· paired ${iso(clock - DAY).slice(0, 10)} · not seen yet<`),
+  assert.match(devHtml, /phone · this device<\/span>\s*<span class="muted">seen just now</, 'health: self, seen now');
+  assert.match(devHtml, /mac-mini · backup<\/span>\s*<span class="muted">seen 3 days ago</, 'health: the backup is labelled');
+  assert.match(devHtml, new RegExp(`tablet<\\/span>\\s*<span class="muted">paired ${iso(clock - DAY).slice(0, 10)} · not seen yet<`),
     'health: a token never seen says so — and keeps its mint date, the one fact an unnamed row has');
-  assert.match(devHtml, /Paired Wed 30 Sep 2026\s*<span class="muted">· not seen yet</,
+  assert.match(devHtml, /Paired Wed 30 Sep 2026<\/span>\s*<span class="muted">not seen yet</,
     'health: a name the app minted already carries the date — the row does not repeat it');
-  assert.match(devHtml, /undated\s*<span class="muted">· not seen yet</,
+  assert.match(devHtml, /undated<\/span>\s*<span class="muted">not seen yet</,
     'health: no mint date, no "paired undefined"');
   assert.equal(hintEl().innerHTML,
     '<p class="hint">Check the backup on mac-mini — last seen 3 days ago.</p>',

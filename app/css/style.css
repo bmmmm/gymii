@@ -59,14 +59,26 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* The scroller spans the WINDOW; the 560px column is made by its side
+   padding (a percentage there counts against the window's width). As a
+   centred 560px box it carried its scrollbar down the middle of a desktop
+   window, and the wheel did nothing over the empty sides. On a phone the
+   max() is the plain 16px it always was. */
+:root { --col: 560px; --gutter: max(16px, calc((100% - var(--col)) / 2 + 16px)); }
+
 #view {
   flex: 1;
+  /* a flex item's min-height is its content: without this the body, not
+     #view, would be what overflows */
+  min-height: 0;
   overflow-y: auto;
   width: 100%;
-  max-width: 560px;
-  margin: 0 auto;
-  padding: calc(12px + env(safe-area-inset-top)) 16px calc(96px + env(safe-area-inset-bottom) + var(--kb, 0px));
+  padding: calc(12px + env(safe-area-inset-top)) var(--gutter) calc(96px + env(safe-area-inset-bottom) + var(--kb, 0px));
   overscroll-behavior-y: contain;
+  /* a quiet bar in the app's own colours where the platform draws one at
+     all (a mouse, Windows, Linux) — phones keep their overlay bar */
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
 }
 
 /* Only ever shown when the browser refused to save something, so it may
@@ -89,7 +101,8 @@ body {
   display: flex;
   background: var(--surface);
   border-top: 1px solid var(--border);
-  padding-bottom: env(safe-area-inset-bottom);
+  /* the tabs sit under the column, not spread across a desktop window */
+  padding: 0 calc(var(--gutter) - 16px) env(safe-area-inset-bottom);
   z-index: 10;
 }
 
@@ -938,8 +951,7 @@ details.name-edit {
 
 details.locker summary,
 details.name-edit summary,
-#sync-devices > summary,
-#sync-discover > summary {
+details.sync-fold > summary {
   display: block;
   list-style: none;
   cursor: pointer;
@@ -949,8 +961,11 @@ details.name-edit summary,
 }
 details.locker summary::-webkit-details-marker,
 details.name-edit summary::-webkit-details-marker,
-#sync-devices > summary::-webkit-details-marker,
-#sync-discover > summary::-webkit-details-marker { display: none; }
+details.sync-fold > summary::-webkit-details-marker { display: none; }
+/* a fold says which way it goes — the marker is off, so a chevron does */
+details.sync-fold > summary { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+details.sync-fold > summary::after { content: '▾'; flex: none; transition: transform 160ms ease; }
+details.sync-fold[open] > summary::after { transform: rotate(180deg); }
 details.locker .row,
 details.name-edit .row { margin-bottom: 12px; }
 
@@ -1181,6 +1196,41 @@ select {
   background: #000;
   border-radius: 10px;
 }
+
+/* The code panel: everything that belongs to a code on screen — QR, text,
+   Copy, the warning, and Done, the way out — reads as one bordered unit
+   inside the card. */
+.sync-codebox {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 4px 12px;
+  margin: 12px 0;
+  background: var(--surface-2);
+}
+.sync-codebox-title { display: block; margin: 10px 0 2px; font-weight: 600; font-size: 15px; }
+.sync-codebox .btn { background: var(--surface); }
+.sync-codebox .btn-primary { background: var(--accent); }
+.sync-codebox .notice { margin: 4px 0 8px; }
+#sync-code-msg:empty, #sync-devices-msg:empty, #sync-msg:empty { display: none; }
+
+/* Status rows (Server, Last sync): label left, value right, a line apart */
+.card > .spread { padding: 6px 0; }
+
+/* Connected devices: one row each — name over "seen …", Edit on the right
+   as a 44px box. The editing row unfolds into its form on a raised panel. */
+.device-list { list-style: none; margin: 0 0 10px; padding: 0; }
+.device { border-top: 1px solid var(--border); }
+.device:last-child { border-bottom: 1px solid var(--border); }
+.device-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; padding: 6px 0; }
+.device-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.device-name { font-weight: 600; overflow-wrap: anywhere; }
+.device-row .btn-inline { flex: none; }
+.device.editing .device-row { min-height: 0; padding-bottom: 0; }
+.device-edit { padding: 0 0 10px; }
+.device-edit .field-block { margin: 14px 0 0; }
+.device-edit .field-block input { display: block; width: 100%; }
+.device-edit .chip-select { margin: 10px 0 4px; }
+.device-edit-actions { margin: 4px 0; }
 
 /* Right column of the status rows: a server URL is user input and can be
    any length, so it wraps instead of pushing the label off the card. */
