@@ -5,6 +5,23 @@ the `APP_VERSION` it went out as where it had one (Settings shows the
 installed build). Moved verbatim out of TODO.md on 2026-10-23, which now
 holds open work only.
 
+## 2026-12-17e
+
+Shipped 2026-12-17 (`2026-12-17e`): **gymii in a desktop window.** Until
+now a browser window showed the phone app: one 560px column, 60% of the
+screen black, the phone's tab bar glued to the bottom edge. From 960px
+wide the navigation is a **rail on the left**, and the screens that have
+more than one thing to show use the width: History, Settings, AI, the Gym
+page and the start screen set their cards in **two columns** (History's
+2,600px scroll is 1,560px in a 1440px window), the Train hub puts its four doors in
+one row. The **floor plan editor** shows the plan large on the left and
+the selected item's card on the right, each staying in sight while the
+other scrolls — the plan was 470px wide in a 1440px window. A workout, the
+plan builder and a machine's card stay one calm column. Buttons, chips and
+tiles answer a mouse before the click. Below 960px nothing moved: every
+element sits where it sat, measured at 320, 393 and 900px against the
+previous build.
+
 ## 2026-12-17d
 
 Shipped 2026-12-17 (`2026-12-17d`): **which device am I holding?**

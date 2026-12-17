@@ -1360,3 +1360,133 @@ body.minimal-mode #view { padding-bottom: calc(24px + env(safe-area-inset-bottom
     transition-duration: 0.01ms !important;
   }
 }
+
+/* --- desktop window (from 960px) ---
+
+   Below this line the app is the phone app it was designed as; a desktop
+   window got the same 560px column with 60% of the screen left black and a
+   phone's tab bar glued to the bottom edge. From 960px on:
+
+   - the tab bar is a RAIL down the left edge (same element, same links);
+   - a view that brings `.cols` (History, Settings, AI, the Gym page, the
+     start screen) gets a wide column and sets its cards side by side —
+     the wrappers are plain blocks on a phone, so source order is the
+     phone's order;
+   - the floor plan editor puts the plan left and the selected item's card
+     right, the plan as tall as the window allows;
+   - everything else (a workout, the plan builder, a machine's card) stays
+     one calm column: a form does not get better by being stretched.
+
+   Width alone decides, not `hover`: a tablet in landscape has the same
+   room. Mouse feedback is the separate `(hover: hover)` block below. */
+
+@media (min-width: 960px) {
+  :root { --rail: 216px; --col: 640px; }
+
+  /* the rail's room comes off the body, so #view still spans to the
+     window's right edge and keeps its scrollbar there */
+  body { padding-left: var(--rail); }
+  body.minimal-mode { padding-left: 0; }
+
+  /* --gutter is restated HERE: a custom property is resolved where it is
+     declared, so the :root one would never see a view's own --col */
+  #view {
+    --gutter: max(32px, calc((100% - var(--col)) / 2 + 16px));
+    padding-top: 28px;
+    padding-bottom: 48px;
+  }
+
+  #tabbar {
+    top: 0; right: auto;
+    width: var(--rail);
+    flex-direction: column;
+    gap: 4px;
+    padding: 20px 12px;
+    border-top: 0;
+    border-right: 1px solid var(--border);
+  }
+  #tabbar::before {
+    content: 'gymii';
+    padding: 4px 12px 20px;
+    font-size: 20px;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    color: var(--text);
+  }
+  #tabbar a {
+    flex: none;
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 12px;
+    min-height: 44px;
+    padding: 0 12px;
+    border-radius: 10px;
+    font-size: 15px;
+    letter-spacing: 0;
+    transition: background-color 160ms ease;
+  }
+  /* the whole row is the pill here, not just the icon */
+  .tab-icon { min-width: 28px; height: 28px; }
+  #tabbar a.active { background: var(--accent-dim); color: #dff5e9; }
+  #tabbar a.active .tab-icon { background: none; }
+
+  /* The editor hides the bar on a phone to win back its height. A rail
+     takes none, and a navigation that comes and goes would shove the plan
+     sideways on every open and close. */
+  body.map-editing #tabbar { display: flex; }
+
+  h1 { font-size: 26px; margin: 4px 0 20px; }
+
+  /* the hub: the hero and its three doors in one row, as wide as the
+     other tabs — a tab change must not move the page's left edge */
+  #view:has(.tile-grid > .hero) { --col: 1120px; }
+  .tile-grid:has(> .hero) { grid-template-columns: 2fr 1fr 1fr 1fr; gap: 16px; }
+  .tile-grid:has(> .hero) .tile { grid-column: auto; justify-content: center; padding: 24px 20px; }
+
+  @supports selector(:has(*)) {
+    #view:has(.cols) { --col: 1120px; }
+    .cols { display: flex; align-items: flex-start; gap: 16px; }
+    .cols > * { flex: 1 1 0; min-width: 0; }
+    /* side by side, two columns must start on one line */
+    .col > :first-child { margin-top: 0; }
+
+    #view:has(#map-editor:not([hidden])) { --col: 800px; }
+  }
+}
+
+/* The floor plan editor in a window wide enough for both: plan left, the
+   selected item's card right. Both stick, so whichever is shorter stays
+   in sight while the other scrolls. */
+@media (min-width: 1200px) {
+  @supports selector(:has(*)) {
+    #view:has(#map-editor:not([hidden])) {
+      --col: 1280px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 380px;
+      grid-auto-rows: min-content;
+      column-gap: 16px;
+      align-content: start;
+    }
+    #view:has(#map-editor:not([hidden])) > * { grid-column: 1 / -1; }
+    #view:has(#map-editor:not([hidden])) > #map-editor { grid-column: 1; grid-row: 3; position: sticky; top: 0; align-self: start; }
+    /* named rows: #gym-back is display:none here, and an auto-placed
+       Find row would slip into its free row ABOVE the plan */
+    #view:has(#map-editor:not([hidden])) > #find-row { grid-row: 4; grid-column: 1; }
+    #view:has(#map-editor:not([hidden])) > #find-err { grid-row: 5; grid-column: 1; }
+    #view:has(#map-editor:not([hidden])) > #props { grid-column: 2; grid-row: 3; position: sticky; top: 0; align-self: start; }
+    /* room for the toolbar above and the item bar with its arrows below:
+       a sticky editor taller than the window would hide its own last row */
+    #view:has(#map-editor:not([hidden])) svg.floor { max-height: max(320px, calc(100dvh - 400px)); }
+  }
+}
+
+/* A mouse gets an answer before the click. Touch screens are left out:
+   there a :hover sticks to the last thing tapped. */
+@media (hover: hover) {
+  .btn:hover:not(:disabled), .chip:hover, .tile:hover, .stepper button:hover { filter: brightness(1.15); }
+  #tabbar a:hover:not(.active) { color: var(--text); }
+  .back-row:hover { color: var(--text); }
+}
+@media (hover: hover) and (min-width: 960px) {
+  #tabbar a:hover:not(.active) { background: var(--surface-2); }
+}

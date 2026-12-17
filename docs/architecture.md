@@ -638,7 +638,29 @@ Hash-router, renders views into `#view`. `#view` spans the WINDOW and makes
 its 560px column with padding (`--gutter`, style.css): the scrollbar sits
 on the window's edge and the wheel works over the side gutters — a
 centred `max-width` scroller put its bar mid-window on a desktop. The
-tabbar pads by the same gutter, so its tabs stay under the column. MINIMAL MODE swaps the Train
+tabbar pads by the same gutter, so its tabs stay under the column.
+
+A DESKTOP WINDOW (from 960px wide; style.css § "desktop window" — CSS only,
+no JS knows about it) is the same app with three changes. The tabbar is a
+RAIL down the left edge: the same `#tabbar` element, `body` gives it room
+with `padding-left: var(--rail)`, so `#view` still ends at the window's
+right edge. A view that brings `.cols` gets a wide column (`--col: 1120px`
+via `#view:has(.cols)`) and sets the wrapper's children side by side:
+History's card rows (`overviewRows`), AI, and — with `.col` wrappers that
+each hold several cards — Settings, the Gym page and the start screen. On a
+phone `.cols` / `.col` are plain blocks, so SOURCE ORDER is the phone's
+order: put a card where it belongs on the phone and pick its column by
+which wrapper it sits in. Every other screen (a workout, the plan builder,
+a machine's card, Workouts) stays one 640px column — a form does not get
+better by being stretched. The floor plan editor keeps the rail (it costs
+the plan no height) and, from 1200px, is a grid on `#view`: plan left,
+`#props` right, both sticky, rows NAMED because `#gym-back` is
+`display: none` there and an auto-placed Find row would take its free row.
+`--gutter` is restated on `#view` in that block: a custom property resolves
+where it is declared, so the `:root` one never sees a view's own `--col`.
+Hover feedback is a separate `(hover: hover)` block — on a touch screen a
+`:hover` sticks to the last thing tapped. `smoke/desktop.spec.mjs` pins the
+rail, the columns, the breakpoint and the editor's grid. MINIMAL MODE swaps the Train
 ROUTE's renderer: with the device-local `settings.minimal` on, `#train`
 renders app/js/minimal.js's `renderMinimal(view, { entry: true })` instead
 of `renderTrain`, and route() puts `body.minimal-mode` on, which hides the

@@ -33,6 +33,7 @@ export function renderAi(root) {
     <p class="muted">gymii never talks to an AI service itself. You copy your data to the LLM
     you trust and paste its results back — your data, your choice.</p>
 
+    <div class="cols">
     <section class="card">
       <h2>Copy for AI</h2>
       <label class="stack"><span class="muted">Prompt — editable, saved for next time</span>
@@ -52,7 +53,8 @@ export function renderAi(root) {
           placeholder='{"app": "gymii", "kind": "gym-template", …}'></textarea></label>
       <button id="ai-import-btn" class="btn">Import pasted JSON</button>
       <p id="ai-import-msg" class="muted" role="status"></p>
-    </section>`;
+    </section>
+    </div>`;
 
   // textareas get their content via value, not innerHTML, so user data
   // can never break out of the markup
