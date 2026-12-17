@@ -708,6 +708,7 @@ const heatmapCardHtml = ({ options }) => `
         <i class="hm-swatch l3"></i><i class="hm-swatch l4"></i>
       <span>more</span></div>
       <p id="hm-info" class="muted" role="status">Tap a day for details.</p>
+      <div id="hm-open"></div>
     </section>`;
 
 function wireHeatmap(root, { workouts, s, unit, layout }) {
@@ -717,6 +718,15 @@ function wireHeatmap(root, { workouts, s, unit, layout }) {
   const hmMachine = root.querySelector('#hm-machine');
   const hmGrid = root.querySelector('#hm-grid');
   const hmInfo = root.querySelector('#hm-info');
+  const hmOpen = root.querySelector('#hm-open');
+  // a picked day leads on to its workout(s) in the list below — the same
+  // one-shot focus as the chart's "Open workout ›"
+  hmOpen.addEventListener('click', (e) => {
+    const open = e.target.closest('.hm-open');
+    if (!open) return;
+    focusWorkoutId = open.dataset.wid;
+    renderHistory(root);
+  });
   const month = () => {
     if (hmMonth) return hmMonth;
     const now = new Date();
@@ -743,7 +753,8 @@ function wireHeatmap(root, { workouts, s, unit, layout }) {
       const { volume, open } = volumeOf(entries);
       const dist = entries.reduce(
         (v, e) => v + e.sets.reduce((x, st) => x + (st.distance || 0), 0), 0);
-      const day = days.get(d.getDate()) || { sets: 0, volume: 0, open: 0, dist: 0, nums: new Set() };
+      const day = days.get(d.getDate()) || { sets: 0, volume: 0, open: 0, dist: 0, nums: new Set(), workouts: [] };
+      day.workouts.push(w);
       day.sets += sets;
       day.volume += volume;
       day.open += open;
@@ -770,6 +781,7 @@ function wireHeatmap(root, { workouts, s, unit, layout }) {
       }).join('');
 
     hmInfo.textContent = 'Tap a day for details.';
+    hmOpen.innerHTML = '';
     hmGrid.querySelectorAll('.hm-cell').forEach((cell) => {
       cell.addEventListener('click', () => {
         const dayNum = parseInt(cell.dataset.day, 10);
@@ -782,6 +794,10 @@ function wireHeatmap(root, { workouts, s, unit, layout }) {
             [...info.nums].sort((a, b) => a - b).map((n) => `#${n}`).join(', ')]
             .filter(Boolean).join(' · ')
           : `${label} — no training`;
+        // two workouts on one day: each button names its time
+        const ws = info?.workouts ?? [];
+        hmOpen.innerHTML = ws.map((w) => `<button type="button" class="btn btn-inline hm-open"
+          data-wid="${esc(w.id)}">Open workout${ws.length > 1 ? ` ${fmtTime(w.startedAt)}` : ''} ›</button>`).join(' ');
       });
     });
   };

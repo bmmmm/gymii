@@ -984,6 +984,8 @@ details.name-edit .row { margin-bottom: 12px; }
 details.workout { border-bottom: 1px solid var(--border); padding: 4px 0; }
 details.workout summary { display: block; list-style: none; cursor: pointer; min-height: 44px; padding: 12px 0; }
 details.workout summary::-webkit-details-marker { display: none; }
+/* at 320px the date AND the time wrapped mid-phrase; the time stays whole */
+details.workout summary .spread > .muted { white-space: nowrap; }
 .entry-line { padding: 6px 0 6px 12px; font-size: 14px; border-left: 2px solid var(--border); margin: 6px 0; }
 .entry-line .sets { color: var(--muted); font-variant-numeric: tabular-nums; }
 
