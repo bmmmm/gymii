@@ -556,7 +556,7 @@ assert.ok(!root.innerHTML.includes('sync-qr'), 'm3: shown once — the next rend
 // devices list marks this device and loads on Refresh
 await root.querySelector('#sync-devices-refresh').listeners.click();
 const devicesHtml = root.querySelector('#sync-devices-body').innerHTML;
-assert.ok(devicesHtml.includes('first · this device'), 'm3: self is marked');
+assert.ok(devicesHtml.includes('first <span class="device-badge">This device</span>'), 'm3: self is marked');
 assert.ok(devicesHtml.includes('data-device-edit'), 'm3: every device gets its Edit');
 assert.ok(!devicesHtml.includes('data-revoke'), 'm3: Revoke is not on the row — it waits behind Edit');
 
@@ -588,7 +588,7 @@ assert.ok(!devicesHtml.includes('data-revoke'), 'm3: Revoke is not on the row �
   root.querySelector('#sync-device-name').value = '  Phone  ';
   await tap('data-device-save', { deviceSave: 'b'.repeat(64) });
   assert.equal(server.tokens[0].name, 'Phone', 'rename: the server holds the new name');
-  assert.ok(body.innerHTML.includes('Phone · this device'), 'rename: the list shows it');
+  assert.ok(body.innerHTML.includes('Phone <span class="device-badge">This device</span>'), 'rename: the list shows it');
   assert.ok(!body.innerHTML.includes('id="sync-device-name"'), 'rename: and the form folds');
   assert.match(msg(), /Renamed to "Phone"/, 'rename: said so next to the list');
   // an unchanged name sends nothing
@@ -632,7 +632,7 @@ renderSettings(root);
 assert.ok(root.innerHTML.includes('id="sync-devices"') && !root.innerHTML.includes('<details id="sync-devices"'),
   'the device list is no fold');
 await new Promise((r) => setTimeout(r, 0));
-assert.ok(root.querySelector('#sync-devices-body').innerHTML.includes('first · this device'),
+assert.ok(root.querySelector('#sync-devices-body').innerHTML.includes('first <span class="device-badge">This device</span>'),
   'a re-render shows the connected devices without a tap');
 assert.match(root.querySelector('#sync-devices-body').innerHTML, /\d+ devices? on this account/,
   'with a count');
@@ -907,7 +907,7 @@ try {
   const devEl = root.querySelector('#sync-devices-refresh');
   await devEl.listeners.click();
   const devHtml = root.querySelector('#sync-devices-body').innerHTML;
-  assert.match(devHtml, /phone · this device<\/span>\s*<span class="muted">seen just now</, 'health: self, seen now');
+  assert.match(devHtml, /phone <span class="device-badge">This device<\/span><\/span>\s*<span class="muted">seen just now</, 'health: self, seen now');
   assert.match(devHtml, /mac-mini · backup<\/span>\s*<span class="muted">seen 3 days ago</, 'health: the backup is labelled');
   assert.match(devHtml, new RegExp(`tablet<\\/span>\\s*<span class="muted">paired ${iso(clock - DAY).slice(0, 10)} · not seen yet<`),
     'health: a token never seen says so — and keeps its mint date, the one fact an unnamed row has');

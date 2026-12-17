@@ -365,12 +365,17 @@ let editingDevice = null;
 // Free text, but the common answers are one tap (chips fill the field).
 const DEVICE_NAME_CHIPS = ['Phone', 'Tablet', 'Laptop', 'Desktop'];
 
-const deviceLabel = (d) => `${esc(d.name || '(unnamed)')}${d.kind === 'backup' ? ' · backup' : ''}${d.self ? ' · this device' : ''}`;
+// "Which of these am I holding?" is the question the list has to answer
+// first — with that settled, the other rows explain themselves. So this
+// device is a BADGE (not a suffix lost in the name), its row is tinted, and
+// it always comes first, whatever order the server lists tokens in.
+const deviceLabel = (d) => `${esc(d.name || '(unnamed)')}${d.kind === 'backup' ? ' · backup' : ''}${d.self ? ' <span class="device-badge">This device</span>' : ''}`;
+const selfFirst = (list) => [...list].sort((a, b) => Number(!!b.self) - Number(!!a.self));
 
 function deviceEditHtml(d) {
   return `
         <div class="device-edit" data-focus-context>
-          <label class="field-block" for="sync-device-name"><span>Name — shown on every paired device</span>
+          <label class="field-block" for="sync-device-name"><span>${d.self ? 'Name of this device' : 'Name'} — shown on every paired device</span>
             <input id="sync-device-name" type="text" maxlength="${DEVICE_NAME_MAX}" autocomplete="off"
               autocapitalize="words" enterkeyhint="done" spellcheck="false"
               placeholder="e.g. Phone" value="${esc(d.name || '')}">
@@ -388,8 +393,8 @@ function deviceEditHtml(d) {
 
 function devicesHtml(list) {
   if (!Array.isArray(list)) return '<p class="muted">Loading the list from the server…</p>';
-  return `<ul class="device-list">${list.map((d) => `
-        <li class="device${d.hash === editingDevice ? ' editing' : ''}">
+  return `<ul class="device-list">${selfFirst(list).map((d) => `
+        <li class="device${d.self ? ' self' : ''}${d.hash === editingDevice ? ' editing' : ''}">
           <div class="device-row">
             <div class="device-info">
               <span class="device-name">${deviceLabel(d)}</span>

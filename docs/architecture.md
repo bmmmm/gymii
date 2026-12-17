@@ -538,6 +538,10 @@ unchanged name just folds. The list is re-painted whole by every writer,
 so its clicks are ONE delegated listener on `#sync-devices-body`, and
 `paintDevices()` carries the typed name, focus and caret across a repaint
 of the row being edited (a background refresh must not eat a word).
+THIS DEVICE comes first in the list (`selfFirst`, whatever order the
+server lists tokens in), carries a "This device" badge and a tinted row
+(`.device.self`): knowing which row you are holding is what makes the
+other rows readable.
 THE CODE PANEL (`#sync-codebox`, pairing code or this device's own code)
 replaces the two buttons that opened it, so it carries its own way out:
 "Done — hide the code" re-renders the card and reloads the device list

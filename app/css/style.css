@@ -1223,7 +1223,10 @@ select {
 .device:last-child { border-bottom: 1px solid var(--border); }
 .device-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; padding: 6px 0; }
 .device-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.device-name { font-weight: 600; overflow-wrap: anywhere; }
+.device-name { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-weight: 600; overflow-wrap: anywhere; }
+.device.self { background: color-mix(in srgb, var(--accent-dim) 35%, transparent); border-radius: 10px; border-color: transparent; padding: 0 10px; margin: 0 -10px; }
+.device.self + .device { border-top-color: transparent; }
+.device-badge { display: inline-block; padding: 2px 8px; border: 1px solid var(--accent); border-radius: 999px; background: var(--accent-dim); color: var(--text); font-size: 12px; font-weight: 600; line-height: 1.4; white-space: nowrap; }
 .device-row .btn-inline { flex: none; }
 .device.editing .device-row { min-height: 0; padding-bottom: 0; }
 .device-edit { padding: 0 0 10px; }
