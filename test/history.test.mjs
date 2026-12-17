@@ -982,9 +982,14 @@ mem.set(layoutKey, savedLayout);
   byId.set('#hm-grid', stubEl({ querySelectorAll: () => [cell] }));
   const info = stubEl();
   byId.set('#hm-info', info);
+  const hmOpen = stubEl();
+  byId.set('#hm-open', hmOpen);
   openWorkouts(); // the heatmap lives on the Workouts screen
   cell.listeners.click();
   assert.ok(info.textContent.endsWith('#5, #7'), `live #7 for the renumbered machine, #5 for the gone one — ${info.textContent}`);
+  // the picked day leads on to its workout
+  assert.ok(hmOpen.innerHTML.includes('data-wid="hn1"') && hmOpen.innerHTML.includes('Open workout ›'),
+    `the day offers its workout — ${hmOpen.innerHTML}`);
   backToOverview();
   store.saveWorkouts([]);
 }

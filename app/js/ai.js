@@ -37,19 +37,21 @@ export function renderAi(root) {
       <h2>Copy for AI</h2>
       <label class="stack"><span class="muted">Prompt — editable, saved for next time</span>
         <textarea id="ai-prompt" rows="7"></textarea></label>
+      <button type="button" id="ai-reset" class="btn btn-inline" hidden>Reset prompt to default</button>
       <label class="stack"><span class="muted">Your data — editable before copying</span>
         <textarea id="ai-data" rows="12"></textarea></label>
       <button id="ai-copy" class="btn btn-primary">Copy prompt + data</button>
-      <button id="ai-reset" class="btn">Reset prompt to default</button>
       <p id="ai-msg" class="muted" role="status"></p>
     </section>
 
     <section class="card">
       <h2>Import from AI</h2>
-      <p class="muted">Paste a gymii gym-template, backup or workout-plan JSON produced by your LLM.</p>
+      <p class="muted">Paste your LLM's answer — the whole reply is fine, gymii picks the
+        gym-template, backup or workout-plan JSON out of it.</p>
+      <button type="button" id="ai-paste" class="btn btn-inline" hidden>Paste from clipboard</button>
       <label class="stack">
-        <textarea id="ai-import" rows="6"
-          placeholder='{"app": "gymii", "kind": "gym-template", …}'></textarea></label>
+        <textarea id="ai-import" rows="6" aria-label="Answer to import"
+          placeholder='{"app": "gymii", "kind": "workout-plan", …}'></textarea></label>
       <button id="ai-import-btn" class="btn">Import pasted JSON</button>
       <p id="ai-import-msg" class="muted" role="status"></p>
     </section>`;
@@ -63,18 +65,24 @@ export function renderAi(root) {
 
   const msg = root.querySelector('#ai-msg');
 
+  // Reset shows only while there is something to reset — a final action
+  // stays out of the way of the one this card is for (Copy)
+  const resetBtn = root.querySelector('#ai-reset');
+  const showReset = () => { resetBtn.hidden = promptEl.value === DEFAULT_PROMPT; };
+  showReset();
+  promptEl.addEventListener('input', showReset);
   promptEl.addEventListener('change', () => {
     saveSettings({ ...getSettings(), aiPrompt: promptEl.value });
   });
 
   // two-tap: a hand-edited prompt has no undo anywhere on this page
-  const resetBtn = root.querySelector('#ai-reset');
   resetBtn.addEventListener('click', () => {
     if (!twoTapConfirm(resetBtn,
       'Tap again to discard your edited prompt', 'Reset prompt to default')) return;
     const { aiPrompt, ...rest } = getSettings();
     saveSettings(rest);
     promptEl.value = DEFAULT_PROMPT;
+    showReset();
     msg.textContent = 'Prompt reset.';
   });
 
@@ -90,11 +98,30 @@ export function renderAi(root) {
 
   const importMsg = root.querySelector('#ai-import-msg');
   const importBtn = root.querySelector('#ai-import-btn');
-  importBtn.addEventListener('click', () => {
-    const raw = root.querySelector('#ai-import').value.trim();
-    if (!raw) return;
+  const importEl = root.querySelector('#ai-import');
+  // One tap instead of long-press → Paste in a small textarea. Only where
+  // the browser can read the clipboard at all (Firefox cannot); the field
+  // itself always takes a manual paste.
+  const pasteBtn = root.querySelector('#ai-paste');
+  pasteBtn.hidden = !(typeof navigator !== 'undefined' && navigator.clipboard?.readText);
+  pasteBtn.addEventListener('click', async () => {
     try {
-      const data = JSON.parse(raw);
+      const text = await navigator.clipboard.readText();
+      if (!text.trim()) { importMsg.textContent = 'The clipboard is empty — copy the answer first.'; return; }
+      importEl.value = text;
+      importMsg.textContent = 'Pasted — check it, then import.';
+    } catch {
+      importMsg.textContent = 'Clipboard blocked by the browser — paste into the field by hand.';
+    }
+  });
+  importBtn.addEventListener('click', () => {
+    const raw = importEl.value.trim();
+    if (!raw) {
+      importMsg.textContent = 'Nothing to import yet — paste your LLM\'s answer above.';
+      return;
+    }
+    try {
+      const data = extractGymiiJson(raw);
       if (data?.app === 'gymii' && data.kind === 'workout-plan') {
         // A plan import is a proposal, not a fact: save it, then hand it
         // to the builder for review (exclude machines, adjust targets) —
@@ -139,6 +166,41 @@ export function renderAi(root) {
       importMsg.textContent = `Import failed: ${err.message}`;
     }
   });
+}
+
+// What was pasted is an LLM's ANSWER, rarely bare JSON: a sentence, a
+// ```json fence, a closing remark. The whole text is tried first (a bare
+// file, as before); else every balanced {…} in it, strings respected, and
+// the first one that is a gymii file wins — the first that parses at all
+// is kept as a fallback so "Not a gymii file" still names the real problem.
+// Exported for the logic tests.
+export function extractGymiiJson(text) {
+  try {
+    return JSON.parse(text);
+  } catch { /* not bare JSON — look inside */ }
+  let fallback;
+  for (let from = text.indexOf('{'); from >= 0; from = text.indexOf('{', from + 1)) {
+    let depth = 0;
+    let inStr = false;
+    for (let i = from; i < text.length; i++) {
+      const c = text[i];
+      if (inStr) {
+        if (c === '\\') i++;
+        else if (c === '"') inStr = false;
+      } else if (c === '"') inStr = true;
+      else if (c === '{') depth++;
+      else if (c === '}' && --depth === 0) {
+        try {
+          const data = JSON.parse(text.slice(from, i + 1));
+          if (data?.app === 'gymii') return data;
+          fallback ??= data;
+        } catch { /* not this one */ }
+        break;
+      }
+    }
+  }
+  if (fallback !== undefined) return fallback;
+  throw new Error('no JSON in the pasted text — copy the answer\'s whole { … } block');
 }
 
 // One num space: the export names a machine by its CURRENT layout num,

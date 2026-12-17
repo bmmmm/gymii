@@ -7,7 +7,7 @@ import './helpers/localstorage.mjs'; // FIRST: installs the stub
 import { strict as assert } from 'node:assert';
 
 const store = await import(new URL('../app/js/store.js', import.meta.url).href);
-const { renderAi, buildAiExport, compactJson, DEFAULT_PROMPT } = await import(new URL('../app/js/ai.js', import.meta.url).href);
+const { renderAi, buildAiExport, compactJson, DEFAULT_PROMPT, extractGymiiJson } = await import(new URL('../app/js/ai.js', import.meta.url).href);
 
 // --- fixture: a small gym and one saved plan with everything on it ---
 
@@ -335,5 +335,29 @@ assert.deepEqual(replaced.days, [1, 4], 'a revision without days keeps the weekd
 assert.equal(replaced.createdAt, 123, 'createdAt survives — missed-day tracking intact');
 assert.equal(importBtn.textContent, 'Import pasted JSON',
   'the button label rests again after the confirming tap');
+
+// --- the pasted text is an LLM's ANSWER: prose, a code fence, a remark ---
+{
+  const plan = { app: 'gymii', kind: 'workout-plan', name: 'Fenced {day}', items: [{ num: 1, sets: 2, reps: 5, weight: 60 }] };
+  const fenced = `Here is your plan {as asked}:\n\`\`\`json\n${JSON.stringify(plan, null, 2)}\n\`\`\`\nEnjoy!`;
+  assert.deepEqual(extractGymiiJson(fenced), plan, 'the gymii file is picked out of prose and a fence');
+  assert.deepEqual(extractGymiiJson(JSON.stringify(plan)), plan, 'bare JSON reads as before');
+  assert.deepEqual(extractGymiiJson('first {"a":1} then {"app":"gymii","kind":"x"}'), { app: 'gymii', kind: 'x' },
+    'a gymii object beats an earlier foreign one');
+  assert.deepEqual(extractGymiiJson('only {"a":"}"} here'), { a: '}' }, 'a brace inside a string does not end the object');
+  assert.throws(() => extractGymiiJson('hello'), /no JSON in the pasted text/);
+
+  const before = store.getPlans().length;
+  importEl.value = fenced;
+  importBtn.listeners.click();
+  assert.equal(store.getPlans().length, before + 1, 'a fenced answer imports through the button');
+
+  // an empty field says so instead of doing nothing
+  const importMsg = root.querySelector('#ai-import-msg');
+  importEl.value = '   ';
+  importBtn.listeners.click();
+  assert.match(importMsg.textContent, /Nothing to import yet/);
+  assert.equal(store.getPlans().length, before + 1);
+}
 
 console.log('ai exchange: all assertions passed');

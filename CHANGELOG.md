@@ -5,6 +5,19 @@ the `APP_VERSION` it went out as where it had one (Settings shows the
 installed build). Moved verbatim out of TODO.md on 2026-10-23, which now
 holds open work only.
 
+## 2026-12-17e
+
+Shipped 2026-12-17 (`2026-12-17e`): **paste the answer, not just the
+JSON.** The AI tab's import now takes an LLM's whole reply — a sentence,
+a ```json fence, a closing remark — and picks the gymii file out of it;
+until now anything but bare JSON died with a raw parser error. An empty
+field says so, **Paste from clipboard** fills it in one tap where the
+browser can, and **Reset prompt to default** moved under the prompt and
+shows only for an edited one, so "Copied …" lands right under Copy.
+History: a tapped day in **Training days** offers **Open workout ›**
+instead of ending in a line of text, and a workout row's time no longer
+breaks in two at 320px.
+
 ## 2026-12-17d
 
 Shipped 2026-12-17 (`2026-12-17d`): **which device am I holding?**

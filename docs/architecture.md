@@ -1638,7 +1638,10 @@ Muscles (a muscle's gap or volume hint as a line UNDER its row — a
 sibling, never inside the button: a link in a button is no link). The WORKOUTS screen, one tap
 from the week card, holds the month heatmap (per-machine filter), the full
 workout list with repeat and the editor, and `Log a past workout`; its
-back row returns to the overview. A screen CHANGE resets the scroll to the
+back row returns to the overview. A tapped heatmap day names its sets AND
+offers `Open workout ›` per workout of that day (`#hm-open`, the time on
+the button when there are two) — the same one-shot `focusWorkoutId` as the
+chart's button, so the day is no dead end. A screen CHANGE resets the scroll to the
 top, an in-place update never does (the same rule as train.js's
 `screenKey`). `renderHistory(root, {entry})`: app.js passes `entry: true`
 when the tab is opened, which resets "where in time" (screen, picked
@@ -1896,6 +1899,16 @@ replaces its original in place — but only behind a two-tap confirm
 naming the plan (`planFromImport` only reports `replacesId`, it never
 reuses an id itself; the Settings file-import path always creates new).
 The default prompt tells the LLM the exact plan shape to answer with.
+What is pasted is an LLM's ANSWER, rarely bare JSON: `extractGymiiJson`
+tries the whole text first, then every balanced `{…}` in it (strings
+respected) and takes the first that is a gymii file — prose, a ```json
+fence and a closing remark are all fine; the first object that parses at
+all is the fallback, so "Not a gymii file" still names the real problem.
+An empty field says so. `Paste from clipboard` shows only where
+`navigator.clipboard.readText` exists. `Reset prompt to default` sits
+under the prompt and shows only while the prompt differs from the default
+— a final action stays out of the way of Copy, whose message lands
+directly under it.
 
 ## `app/sw.js` + `app/manifest.webmanifest`
 
