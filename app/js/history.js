@@ -13,6 +13,7 @@ import {
 import { lineChart, barChart } from './chart.js';
 import {
   machineSeries, weeklyBuckets, volumeOf, insights, workoutPath, transitionCounts, seriesKey, sameSeries, quantile,
+  muscleVolumeInsight,
 } from './stats.js';
 import { drawLayout } from './map.js';
 import { startWorkoutFrom } from './train.js';
@@ -248,7 +249,8 @@ function wireNameFilter(root) {
 // shaded band on every track is where the middle half of the trained
 // muscles sits; a trained muscle under half their median reads "low" —
 // the threshold of stats.js's muscle-volume hint (docs/insights.md rule
-// 4), here over the chosen period instead of four weeks. An untrained
+// 4), here over the chosen period instead of four weeks — and the hint
+// line under a row is that rule put to the same rates. An untrained
 // muscle is not "low", it is 0. The selected row also says what the rate
 // is made of ("12 sets + 4 secondary · 3 workouts"). The muscle FILTER
 // stays unwindowed: it narrows the workout list, which has every workout.
@@ -272,6 +274,16 @@ const muscleBodyHtml = ({ all, allMuscles, byName, layout, hints }) => {
     .map((mu) => ({ mu, ...(usage.get(mu) ?? { sets: 0, secondary: 0, workouts: 0 }) }))
     .map((r) => ({ ...r, rate: (r.sets + r.secondary / 2) / weeks }))
     .sort((a, b) => b.rate - a.rate || a.mu.localeCompare(b.mu));
+  // The volume hint is stats.js's rule 4 put to THIS period's rates, so the
+  // line under a row names the number on the row. Like every hint it reads
+  // all workouts, never one routine (a name filter changes the rows only),
+  // and it needs the rule's four weeks of history.
+  const allUsage = nameFilter ? usageByMuscle(all.filter((w) => w.startedAt >= from), layout) : usage;
+  const volumeHint = periodWeeks(all, 'all') < 4 ? [] : muscleVolumeInsight(allMuscles.map((mu) => {
+    const u = allUsage.get(mu);
+    return { muscle: mu, mean: u ? (u.sets + u.secondary / 2) / weeks : 0 };
+  }));
+  const rowHints = [...hints.filter((it) => it.kind !== 'muscle-volume'), ...volumeHint];
   const trained = rows.map((r) => r.rate).filter((v) => v > 0).sort((x, y) => x - y);
   const band = trained.length >= 4 ? [quantile(trained, 0.25), quantile(trained, 0.75)] : null;
   const lowUnder = trained.length >= 4 ? quantile(trained, 0.5) / 2 : 0;
@@ -306,7 +318,7 @@ const muscleBodyHtml = ({ all, allMuscles, byName, layout, hints }) => {
             style="width:${pct(r.rate)}%"></span></span>${sel ? `
           <span class="m-detail">${plural(r.sets, 'set')}${r.secondary
     ? ` + ${r.secondary} secondary` : ''}${r.workouts ? ` · ${plural(r.workouts, 'workout')}` : ''}</span>` : ''}
-        </button>${hints.filter((it) => it.muscle === r.mu).map((it) => hintHtml(it, 'muscle-hint')).join('')}`;
+        </button>${rowHints.filter((it) => it.muscle === r.mu).map((it) => hintHtml(it, 'muscle-hint')).join('')}`;
   }).join('')}
       </div>
       ${lost ? `<p class="muted">${plural(lost, 'set')} can't be attributed —

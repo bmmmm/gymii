@@ -5,6 +5,16 @@ the `APP_VERSION` it went out as where it had one (Settings shows the
 installed build). Moved verbatim out of TODO.md on 2026-10-23, which now
 holds open work only.
 
+## 2026-12-17t
+
+Shipped 2026-12-17 (`2026-12-17t`): **the volume hint under a muscle
+follows the period on top of History.** "Add a set or two — 2.3
+sets/week, your median muscle gets 6.8." was always counted over the last
+four weeks, while the row above it counts the chosen period, so the two
+could name different numbers. The hint now puts the same rule to the
+row's own rates and changes with the switch. Everywhere else the rule
+still reads four full weeks.
+
 ## 2026-12-17s
 
 Shipped 2026-12-17 (`2026-12-17s`): **History's overview has one period
