@@ -126,11 +126,14 @@ assert.ok(root.innerHTML.includes('Leg day') && root.innerHTML.includes('· 2'),
 // the Progress card's machine chips, in render order — match the chip
 // markup, not the bare label: the past-workout placeholder mentions these
 // machines too
-const chips = (html = root.innerHTML) => [...html.matchAll(/data-key="[^"]*"[^>]*>([^<]+)</g)]
+// the rows are written in wire(); a stub keeps the markup of a render long
+// gone, so "no rows" is read off the card, which then has no container
+const chips = (html = root.innerHTML.includes('id="machine-chips"')
+  ? root.querySelector('#machine-chips').innerHTML : '') => [...html.matchAll(/class="pr-name">([^<]+)</g)]
   .map((m) => m[1].trim());
 assert.deepEqual(chips(), ['#14 Leg press', '#3 Lat pulldown'],
   'unfiltered, every trained machine is a chip — the most recently trained first');
-assert.equal(root.innerHTML.match(/class="chip sel"\s+data-key="([^"]*)"/)?.[1]?.replaceAll('&quot;', '"'), K('m1'),
+assert.equal(root.querySelector('#machine-chips').innerHTML.match(/class="prog-row sel" data-key="([^"]*)"/)?.[1]?.replaceAll('&quot;', '"'), K('m1'),
   'with nothing picked, the most recent machine is on show');
 
 // Two screens. The overview analyses; the Workouts screen holds what you
@@ -189,8 +192,8 @@ assert.ok(onOverview(), 'renderHistory(root, { entry: true }) lands on the overv
 const chartEl = () => root.querySelector('#chart');
 const pickEl = () => root.querySelector('#chart-pick');
 const machineChips = () => root.querySelector('#machine-chips');
-const tapMachine = (key) => machineChips().listeners.click(clickOn('.chip', { key }));
-const selKey = (html) => html.match(/class="chip sel"\s+data-key="([^"]*)"/)?.[1]?.replaceAll('&quot;', '"');
+const tapMachine = (key) => machineChips().listeners.click(clickOn('.prog-row', { key }));
+const selKey = (html) => html.match(/class="prog-row sel" data-key="([^"]*)"/)?.[1]?.replaceAll('&quot;', '"');
 
 tapMachine(K('m2'));
 assert.equal(selKey(machineChips().innerHTML), K('m2'), 'a chip tap selects that machine');
@@ -215,6 +218,28 @@ assert.ok(pickEl().innerHTML.includes('80×10') && !pickEl().innerHTML.includes(
 assert.ok(pickEl().innerHTML.includes('data-wid="w1"'), '"Open workout" carries that workout');
 assert.ok(root.innerHTML.includes('<!--before the pick-->'), 'a pick never re-renders the view');
 
+// every row says where its machine stands: the latest top set and what it
+// gained in the range, with a trend line between them
+{
+  const row = (label) => machineChips().innerHTML.split('<button').find((b) => b.includes(`pr-name">${label}<`));
+  assert.ok(/pr-val">85 kg\s*<span class="pr-delta up">\+5 kg</.test(row('#14 Leg press')),
+    'the latest top set and its gain over the range');
+  assert.ok(row('#14 Leg press').includes('<polyline class="c-line"'), 'two workouts: a trend line');
+  assert.ok(/aria-expanded="true"/.test(row('#14 Leg press')) && row('#14 Leg press').includes('id="chart"'),
+    'the open row carries the chart under it');
+  assert.ok(/aria-expanded="false"/.test(row('#3 Lat pulldown')) && !row('#3 Lat pulldown').includes('id="chart"'),
+    'the others are rows only');
+  // the open row again: closed — and opened again, the picked point is still picked
+  tapMachine(K('m1'));
+  assert.ok(!machineChips().innerHTML.includes('prog-detail') && !machineChips().innerHTML.includes('aria-expanded="true"'),
+    'a tap on the open row closes its chart');
+  render();
+  assert.ok(!machineChips().innerHTML.includes('prog-detail'), 'closed survives a re-render');
+  tapMachine(K('m1'));
+  assert.ok(row('#14 Leg press').includes('id="chart"') && pickEl().innerHTML.includes('80×10'),
+    'the next tap opens it again, on the point that was picked');
+}
+
 // the picked point survives a re-render; a tab tap forgets it (not the machine)
 render();
 assert.ok(pickEl().innerHTML.includes('80×10'), 'the picked point survives a re-render');
@@ -222,14 +247,14 @@ enter();
 assert.ok(pickEl().innerHTML.includes('85×10'), 'a tab tap goes back to the newest point');
 tapMachine(K('m2')); // not the most recent one, or the default would pass this
 enter();
-assert.equal(selKey(root.innerHTML), K('m2'), 'but keeps the picked machine');
+assert.equal(selKey(machineChips().innerHTML), K('m2'), 'but keeps the picked machine');
 
 // "Open workout ›" lands on the Workouts screen with that workout open
 tapMachine(K('m1'));
 chartEl().getBoundingClientRect = () => ({ left: 0, width: 520 });
 chartEl().onpointerdown({ clientX: 0, pointerId: 1 });
 chartEl().onpointerup({ clientX: 0 });
-pickEl().listeners.click(clickOn('.pick-open', { wid: 'w1' }));
+machineChips().listeners.click(clickOn('.pick-open', { wid: 'w1' }));
 assert.ok(onWorkouts(), '"Open workout ›" opens the Workouts screen');
 const openCard = root.querySelector('#workout-list').innerHTML.split('<details')
   .find((c) => c.startsWith(' class="workout" open'));
@@ -255,7 +280,7 @@ openWorkouts();
 root.querySelector('#workout-list').listeners.click(clickOn('.edit-w', { wid: 'w2' }));
 root.querySelector('#workout-list').listeners.click(clickOn('.edit-save'));
 backToOverview();
-assert.equal(selKey(root.innerHTML), K('m2'), 'a save keeps the picked machine');
+assert.equal(selKey(machineChips().innerHTML), K('m2'), 'a save keeps the picked machine');
 
 // --- the editor: add a set, add a machine, move the date ---
 
@@ -646,23 +671,23 @@ list().listeners.click(clickOn('.edit-w', { wid: 'wbare' }));
   render();
 }
 
-// --- machine chips: the first eight, "+N more", the shown one always ---
+// --- machine rows: the first five, "Show all N machines", the open one always ---
 // ten machines, trained one per day: x0 oldest … x9 newest
 store.saveWorkouts(Array.from({ length: 10 }, (_, i) => ({
   id: `wx${i}`, startedAt: Date.UTC(2026, 6, 1 + i, 10), finishedAt: Date.UTC(2026, 6, 1 + i, 11),
   entries: [entry(`x${i}`, 20 + i, `Machine ${i}`, [{ reps: 10, weight: 20 + i }])],
 })));
 enter();
-assert.deepEqual(chips(), [9, 8, 7, 6, 5, 4, 3, 2].map((i) => `#${20 + i} Machine ${i}`),
-  'eight chips, most recent first');
-assert.ok(root.innerHTML.includes('+2 more'), 'the rest sit behind "+N more"');
-machineChips().listeners.click(clickOn('.chip', { more: '1' }));
-assert.equal(chips(machineChips().innerHTML).length, 10, '"+N more" shows them all');
+assert.deepEqual(chips(), [9, 8, 7, 6, 5].map((i) => `#${20 + i} Machine ${i}`),
+  'five rows, most recent first');
+assert.ok(machineChips().innerHTML.includes('Show all 10 machines'), 'the rest sit behind "Show all"');
+machineChips().listeners.click(clickOn('.prog-more', { more: '1' }));
+assert.equal(chips(machineChips().innerHTML).length, 10, '"Show all" shows them all');
 tapMachine(K('x0'));
 enter();
 assert.deepEqual(chips().slice(-1), ['#20 Machine 0'],
-  'collapsed again, the picked machine stays visible behind the eight');
-assert.ok(root.innerHTML.includes('+1 more'), 'and the count says what is still hidden');
+  'collapsed again, the picked machine stays visible behind the five');
+assert.ok(machineChips().innerHTML.includes('Show all 10 machines'), 'and the rest is still one tap away');
 
 // --- This week: four tiles, twelve weekly bars, the picked week's list ---
 // Relative to today, or the fixtures would age out of the twelve weeks.
@@ -1010,16 +1035,16 @@ mem.set(layoutKey, savedLayout);
   ]);
   enter();
   const title = () => root.querySelector('#chart-title').textContent;
-  assert.equal(title(), 'Progress — assist (kg) — lower is stronger', 'the assist, and which way is better');
+  assert.equal(title(), 'assist (kg) — lower is stronger', 'the assist, and which way is better');
   assert.ok(pickEl().innerHTML.includes('−25×9'), 'the picked workout reads as a minus');
   const assistChips = () => root.querySelector('#assist-chips');
   assert.ok(/class="chip sel" data-view="assist"/.test(assistChips().innerHTML), 'Assist / Reps chips, Assist first');
-  assistChips().listeners.click(clickOn('.chip', { view: 'reps' }));
+  machineChips().listeners.click(clickOn('.chip', { view: 'reps' }));
   assert.equal(store.getSettings().historyAssistView, 'reps', 'the view is kept on the device');
-  assert.equal(title(), 'Progress — reps at the least assist', 'and the chart shows the reps');
+  assert.equal(title(), 'reps at the least assist', 'and the chart shows the reps');
   enter();
-  assert.equal(title(), 'Progress — reps at the least assist', 'it survives a tab tap');
-  assistChips().listeners.click(clickOn('.chip', { view: 'assist' }));
+  assert.equal(title(), 'reps at the least assist', 'it survives a tab tap');
+  machineChips().listeners.click(clickOn('.chip', { view: 'assist' }));
   store.saveWorkouts([]);
 }
 
@@ -1197,7 +1222,7 @@ mem.set(layoutKey, savedLayout);
 
   // 5. assist chips (drawProgress)
   expectKept('assist-chips', { view: 'reps' },
-    () => root.querySelector('#assist-chips').listeners.click(clickOn('.chip', { view: 'reps' })),
+    () => machineChips().listeners.click(clickOn('.chip', { view: 'reps' })),
     'assist chip');
   assert.equal(store.getSettings().historyAssistView, 'reps', 'assist chip: the tap really switched the view');
 
@@ -1240,12 +1265,12 @@ mem.set(layoutKey, savedLayout);
   })));
   enter();
   const before = buttonsOf(machineChips().innerHTML);
-  assert.equal(textOf(before.at(-1)), '+2 more', '"+N more": it is the last control of its row');
+  assert.equal(textOf(before.at(-1)), 'Show all 10 machines', '"Show all": it is the last control of the rows');
   const more = stand('machine-chips', { more: '1' }, before, before.length - 1,
-    () => machineChips().listeners.click(clickOn('.chip', { more: '1' })),
+    () => machineChips().listeners.click(clickOn('.prog-more', { more: '1' })),
     () => byId.get('#machine-chips').innerHTML); // not via root.querySelector: the probe answers that
   assert.ok(!machineChips().innerHTML.includes('data-more'), '"+N more": the tap removed the control itself');
-  assert.equal(more.at, '#21 Machine 1', '"+N more": the focus lands on the first chip it revealed');
+  assert.ok(more.at.startsWith('#24 Machine 4 '), '"Show all": the focus lands on the first row it revealed');
 
   // "All muscles": first row of the list, goes away with the filter
   store.saveLayout(g);

@@ -1746,8 +1746,20 @@ none — the week's seven days as marks, a BARE bar chart of the last 12
 weeks, the metric switch `#week-tiles` (a `.seg`, four `.seg-btn`),
 that week's workouts READ-ONLY — repeat, and "Edit ›" into the editor on
 the Workouts screen — and the frequency hint between the days and the bars) →
-Progress (machine chips, range chips, `lineChart`, the plateau hint of
-the picked machine AND exercise in `#chart-note`) → Walking paths (the
+Progress (range chips, then ONE ROW PER SERIES in `#machine-chips` — the
+id is kept, the chips are gone: name, last day, a trend line of the whole
+series (`sparkHtml`), the latest value and its change inside the range, or
+"plateau" where stats.js says so. The open row carries `.prog-detail`
+right under it — `#chart-title`, the assist view chips, `lineChart`,
+`#chart-note` with the plateau hint of the picked machine AND exercise,
+`#chart-pick`. `seriesView(ctx, key)` is the one place that turns a series
+into points, metric and unit, for the row and the chart alike, so the two
+cannot disagree. A tap on the open row closes it (`progressClosed`; the
+pick survives, so the next tap reopens on the same point); the first
+`ROW_LIMIT` (5) rows show, plus the open one, then "Show all N machines".
+The detail is rewritten with the rows, so every click in it — row, assist
+chip, "Open workout ›", show-all — is handled by ONE listener on
+`#machine-chips`, and `drawProgress` re-queries `#chart` each time) → Walking paths (the
 route of one workout, or all of them weighted, on the floor map) →
 Muscles (a muscle's gap or volume hint as a line UNDER its row — a
 sibling, never inside the button: a link in a button is no link). The WORKOUTS screen, one tap
@@ -1761,18 +1773,19 @@ top, an in-place update never does (the same rule as train.js's
 `screenKey`). `renderHistory(root, {entry})`: app.js passes `entry: true`
 when the tab is opened, which resets "where in time" (screen, picked
 week, path workout, heatmap month and machine, picked point, the expanded
-chip row, a pending `focusWorkoutId`); every other call — save, delete,
+and the closed state of the Progress rows, a pending `focusWorkoutId`); every other call — save, delete,
 filter change — omits it, so the screen, the picked machine/week/route
 and the heatmap stay put. The week list has no editor because a bar or
 tile tap rebuilds it: a draft open there died unannounced
 (`wireWorkoutList(…, { readOnly: true })` neither renders nor consumes an
-editor). A tile, chip or muscle row that redraws its own container goes
+editor). A tile, chip, Progress row or muscle row that redraws its own container goes
 through ui.js's `keepFocus`, so keyboard focus lands on the control's
 successor instead of `<body>` (a control that vanishes in its own tap —
-"+N more", "All muscles" — has no successor by `data-*`: `keepFocus` then
+"Show all N machines", "All muscles" — has no successor by `data-*`: `keepFocus` then
 hands the focus to the control at its old position in the container,
-clamped to the last, i.e. the first revealed chip or the list's first
-row); a muscle-row tap also `keepInView`s the
+clamped to the last, i.e. the first revealed row or the list's first
+row); a Progress row tap `keepInView`s its row — a chart closing above
+it would otherwise slide the row out from under the thumb; a muscle-row tap also `keepInView`s the
 row (Muscles is the last card, the view resizes above it), and "Log it"
 brings a `#past-msg` about skipped lines back on screen. The week's
 number reads through ui.js's `fmtMetric` ("2:29 h", "3,873 kg"), split
@@ -1783,7 +1796,7 @@ a name or muscle filter when that is what hid every route. Module
 state surviving those re-renders: `screen`, `lastScreen`, `nameFilter`,
 `muscleFilter`, `pickedMachine` (a `seriesKey` — the JSON triple), `pickedT`,
 `pickedWeek`, `pathWorkoutId` (null = the latest, `'all'` = weighted),
-`hmMonth`, `hmMachineKey`, `machinesExpanded`; `focusWorkoutId` and
+`hmMonth`, `hmMachineKey`, `machinesExpanded`, `progressClosed`; `focusWorkoutId` and
 `openEditId` are one-shot — `wireWorkoutList` consumes them on the render
 they were set for. The range chips and the metric tiles persist as
 `settings.historyRange` ('4w'|'12w'|'1y'|'all', default 12w) and

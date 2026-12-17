@@ -10,12 +10,16 @@ test.beforeEach(async ({ page }) => {
   await page.locator('#week-chart svg').waitFor();
 });
 
-test('a machine chip redraws the progress chart for that machine', async ({ page }) => {
-  const chip = page.locator('#machine-chips .chip').nth(1);
-  const name = (await chip.textContent()).trim();
-  await chip.click();
-  await expect(chip).toHaveAttribute('aria-pressed', 'true');
+test('a machine row opens the progress chart for that machine, a second tap closes it', async ({ page }) => {
+  const row = page.locator('#machine-chips .prog-row').nth(1);
+  const name = (await row.locator('.pr-name').textContent()).trim();
+  await row.click();
+  await expect(row).toHaveAttribute('aria-expanded', 'true');
   await expect.poll(() => page.locator('#chart svg').getAttribute('aria-label')).toContain(name);
+  await expect(page.locator('#machine-chips .prog-detail')).toHaveCount(1);
+  await row.click();
+  await expect(page.locator('#machine-chips .prog-detail')).toHaveCount(0);
+  await expect(row).toHaveAttribute('aria-expanded', 'false');
 });
 
 test('a bar picks its week: title, number and list follow', async ({ page }) => {
