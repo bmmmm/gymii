@@ -203,7 +203,7 @@ jobs:
           path: app
       # deploy-pages lists the run's artifacts 0.3s after the upload above
       # finalized it, and GitHub's listing is not always that fast: "Found 0
-      # artifact(s)", five red deploys on 2026-12-17 with every gate green.
+      # artifact(s)", four red deploys on 2026-12-17 with every gate green.
       # So a first attempt may fail, and ONE second attempt follows after a
       # pause — nothing was deployed in between, the failure comes before a
       # deployment exists. A second failure is a real one and stays red.

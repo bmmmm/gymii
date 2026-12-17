@@ -45,7 +45,7 @@ looks like a workflow bug and isn't.
 The deploy job tries `deploy-pages` twice. The action lists the run's
 artifacts a third of a second after `upload-pages-artifact` finalized one,
 and GitHub's listing sometimes lags behind: "No artifacts named
-github-pages were found" although the artifact is there (five red deploys
+github-pages were found" although the artifact is there (four red deploys
 on 2026-12-17, all gates green). The first attempt is `continue-on-error`,
 a second runs 30 s later only if the first failed. A run whose `deploy` job
 is green with a failed first step deployed fine; red means both failed.
