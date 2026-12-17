@@ -5,6 +5,17 @@ the `APP_VERSION` it went out as where it had one (Settings shows the
 installed build). Moved verbatim out of TODO.md on 2026-10-23, which now
 holds open work only.
 
+## 2026-12-17j
+
+Shipped 2026-12-17 (`2026-12-17j`): **the Gym page lists its machines.**
+The Machines card shows every machine as one row — number, name, primary
+muscles — and a tap opens that machine's card. Until now the card (grips,
+exercises, settings) was reachable only by knowing the number for Find or
+by hitting the machine on the floor plan. Past eight machines the list
+folds behind "Show all N machines", so the Floor plan card stays within
+reach. **A new wall lands beside the machines**, not across the one just
+added: it looks for the nearest clear strip, as a new machine does.
+
 ## 2026-12-17i
 
 Shipped 2026-12-17 (`2026-12-17i`): **gymii in a desktop window.** Until
