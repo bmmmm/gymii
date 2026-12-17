@@ -283,7 +283,7 @@ const muscleCard = {
   },
   // one delegated listener on the body (the Progress range chips rewrite
   // what is in it): a muscle row toggles its filter, a range chip the window
-  wire(root, ctx) {
+  wire(root) {
     root.querySelector('#muscle-body')?.addEventListener('click', (e) => {
       const chip = e.target.closest('#muscle-range .chip');
       if (chip) {
