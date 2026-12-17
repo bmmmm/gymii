@@ -1739,14 +1739,24 @@ no level stepper, the Text view shows and edits it.
 
 Two screens in one module, switched by module state like
 train.js (no hash sub-routes; `#history` stays one route). The OVERVIEW is
-what a glance needs: This week (ONE number written large — `weekHeroHtml`,
+what a glance needs, under ONE period switch (`#range-chips`, a `.seg`
+right under the name filter, sticky while the cards scroll): the week
+bars, the Progress rows and the Muscles card all read
+`settings.historyRange`, so no card carries range chips of its own and a
+tap re-renders the whole overview (`keepFocus`; the picks are module
+state and survive). Its cards, in reading order — `overviewRows` holds
+rows of COLUMNS of cards, so a desktop window sets [This week | Progress]
+and [Muscles | Walking paths + Workouts] side by side, and a column whose
+cards all stay away is dropped instead of taking its half: This week (ONE number written large — `weekHeroHtml`,
 with the week before under it and a percent trend only between two whole,
 known weeks: the running week reads "week in progress", an open volume gets
-none — the week's seven days as marks, a BARE bar chart of the last 12
-weeks, the metric switch `#week-tiles` (a `.seg`, four `.seg-btn`),
+none — the week's seven days as marks, a BARE bar chart of the period's
+weeks (`barWeeks`: 4, 12 or 52, and for "All" every week since the first
+workout — at least 12, at most 104; chart.js spaces the date labels by
+the column count), the metric switch `#week-tiles` (a `.seg`, four `.seg-btn`),
 that week's workouts READ-ONLY — repeat, and "Edit ›" into the editor on
 the Workouts screen — and the frequency hint between the days and the bars) →
-Progress (range chips, then ONE ROW PER SERIES in `#machine-chips` — the
+Progress (ONE ROW PER SERIES in `#machine-chips` — the
 id is kept, the chips are gone: name, last day, a trend line of the whole
 series (`sparkHtml`), the latest value and its change inside the range, or
 "plateau" where stats.js says so. The open row carries `.prog-detail`
@@ -1759,11 +1769,18 @@ pick survives, so the next tap reopens on the same point); the first
 `ROW_LIMIT` (5) rows show, plus the open one, then "Show all N machines".
 The detail is rewritten with the rows, so every click in it — row, assist
 chip, "Open workout ›", show-all — is handled by ONE listener on
-`#machine-chips`, and `drawProgress` re-queries `#chart` each time) → Walking paths (the
-route of one workout, or all of them weighted, on the floor map) →
-Muscles (a muscle's gap or volume hint as a line UNDER its row — a
-sibling, never inside the button: a link in a button is no link). The WORKOUTS screen, one tap
-from the week card, holds the month heatmap (per-machine filter), the full
+`#machine-chips`, and `drawProgress` re-queries `#chart` each time) →
+Muscles (sets per week, see below; a muscle's gap or volume hint as a line
+UNDER its row — a sibling, never inside the button: a link in a button is
+no link) → Walking paths (the route of one workout, or all of them
+weighted, on the floor map — a FOLD: the heading is the toggle
+`#path-toggle` and says how many routes wait, shut by default because the
+map is the tallest thing on the page; `settings.historyPathsOpen`,
+device-local, and shut it neither renders nor wires the map) → Workouts
+(`workoutsCard`: the last `RECENT` (3) of the filtered list as rows — a
+tap opens that one on the Workouts screen through the one-shot
+`focusWorkoutId` — and `#open-workouts`). The WORKOUTS screen, one tap
+from that card, holds the month heatmap (per-machine filter), the full
 workout list with repeat and the editor, and `Log a past workout`; its
 back row returns to the overview. A tapped heatmap day names its sets AND
 offers `Open workout ›` per workout of that day (`#hm-open`, the time on
@@ -1798,7 +1815,7 @@ state surviving those re-renders: `screen`, `lastScreen`, `nameFilter`,
 `pickedWeek`, `pathWorkoutId` (null = the latest, `'all'` = weighted),
 `hmMonth`, `hmMachineKey`, `machinesExpanded`, `progressClosed`; `focusWorkoutId` and
 `openEditId` are one-shot — `wireWorkoutList` consumes them on the render
-they were set for. The range chips and the metric tiles persist as
+they were set for. The period switch and the metric tiles persist as
 `settings.historyRange` ('4w'|'12w'|'1y'|'all', default 12w) and
 `settings.historyMetric` ('workouts'|'sets'|'volume'|'minutes', default
 sets); both are device-local — deliberately NOT in merge.js's
@@ -1864,7 +1881,7 @@ follow; `ctx.hints` is computed once over `all`, because a rule like
 module state (`nameFilter`) because a save or delete re-renders the whole
 view, and it self-clears when its last workout is renamed or deleted.
 The Muscles card (store's `usageByMuscle`/`workoutsWithMuscle`) shows
-sets per muscle group as tappable bar rows that set a second filter
+SETS PER WEEK per muscle group as tappable bar rows that set a second filter
 (`muscleFilter`, ANDed after the name filter, same lifecycle incl.
 self-clear and the past-log reset). Muscles resolve against the LIVE gym
 — entries don't snapshot them — and a set on a two-muscle machine counts
@@ -1880,11 +1897,20 @@ drop non-matching machines; the card itself is computed over the
 name-only list so every muscle stays reachable while one is selected.
 The rows count the window of `settings.historyRange` — the SAME setting
 the Progress chart reads (`rangeFrom`, shared with `domainFor`), so "12 wk"
-is one period on both cards. Each card carries the range chips
-(`#range-chips`, `#muscle-range`): a tap on the Muscles chips re-renders
-the view, a tap on the Progress chips rewrites `#muscle-body` in place
-(`muscleBodyHtml`) — which is why the card's one listener sits on
-`#muscle-body`, not on the list. The muscle FILTER stays unwindowed: it
+is one period on both cards — and divide by the weeks that period really
+covers (`periodWeeks`: never more than there is history, at least one —
+three weeks of training must not look undertrained on "1 yr"). A
+secondary set is worth half, as in stats.js. With four or more trained
+muscles every track carries a band (`.bar-band`, drawn over the fill)
+from the first to the third quartile of the trained muscles' rates —
+"where most of your muscles sit" — and a trained muscle under half their
+median reads "low" in words, amber only repeating it; an untrained muscle
+is 0, never low (the same threshold and the same exemption as the
+muscle-volume hint, docs/insights.md rule 4, here over the chosen period
+instead of four weeks — the hint line under a row may therefore name
+another number than the row). The selected row alone says what its rate
+is made of ("12 sets + 4 secondary · 3 workouts"). The card's one
+listener sits on `#muscle-body`. The muscle FILTER stays unwindowed: it
 narrows the workout list, and that list holds every workout.
 The editor shows each entry's machine settings as text fields
 (`settingFields`: the machine's own `settingsFields` first, then any key

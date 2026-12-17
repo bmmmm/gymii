@@ -160,20 +160,36 @@ const decodeKey = (value) => {
   }
 };
 
-// The overview: cards rendered in this order, in rows of two. Each is
-// { html(ctx) -> markup, wire(root, ctx) }; a new card is one entry here.
-// A row is a plain block on a phone (the cards simply follow each other)
-// and puts its cards side by side in a desktop window (.cols, style.css).
-const overviewRows = () => [[weekCard, progressCard], [pathCard, muscleCard]];
+// The overview: cards rendered in this order. Each is { html(ctx) ->
+// markup, wire(root, ctx) }; a new card is one entry here. A row holds
+// COLUMNS, a column cards: a plain block on a phone (the cards simply
+// follow each other, in reading order) and side by side in a desktop
+// window (.cols/.col, style.css).
+const overviewRows = () => [[[weekCard], [progressCard]], [[muscleCard], [pathCard, workoutsCard]]];
 
+// ONE period for the whole overview (`settings.historyRange`, device-local
+// — merge.js does not sync it): the week bars, the Progress rows and the
+// Muscles card all count the same weeks, so the switch stands above them
+// instead of once per card. It redraws everything; the picks (week,
+// machine, point, route) are module state and survive.
 function renderOverview(root, ctx) {
   const rows = overviewRows();
-  const cards = rows.flat();
+  const cards = rows.flat(2);
   root.innerHTML = `
     <h1>History</h1>
     ${nameChipsHtml(ctx.named)}
-    ${rows.map((row) => `<div class="cols">${row.map((c) => c.html(ctx)).join('')}</div>`).join('')}`;
+    <div class="seg period" id="range-chips" role="group" aria-label="Period">${rangeChipsHtml(rangeOf(ctx.s))}</div>
+    ${rows.map((row) => `<div class="cols">${row.map((col) => col.map((c) => c.html(ctx)).join(''))
+    // a column whose cards all stay away (no layout, no muscles) would
+    // still take its half of the desktop row
+    .filter((html) => html.trim()).map((html) => `<div class="col">${html}</div>`).join('')}</div>`).join('')}`;
   wireNameFilter(root);
+  root.querySelector('#range-chips').addEventListener('click', (e) => {
+    const btn = e.target.closest('.seg-btn');
+    if (!btn) return;
+    saveSettings({ ...getSettings(), historyRange: btn.dataset.range });
+    keepFocus(root, () => renderHistory(root));
+  });
   cards.forEach((c) => c.wire(root, ctx));
 }
 
@@ -226,23 +242,41 @@ function wireNameFilter(root) {
 // Usage per muscle group over the name-filtered list — every row is also
 // the filter for that muscle. Computing over `byName` (not `workouts`) is
 // what keeps other muscles reachable while one is selected.
-// The rows count the SAME window the Progress chart shows
-// (`settings.historyRange`): a lifetime total said nothing about what is
-// trained now — a muscle dropped three months ago still led the list. Both
-// cards carry the range chips and either row sets both. The muscle FILTER
+// The rows say SETS PER WEEK over the period on top of the page: a total
+// only grew with the period and said nothing about whether a muscle gets
+// enough. A secondary set is worth half (stats.js does the same). The
+// shaded band on every track is where the middle half of the trained
+// muscles sits; a trained muscle under half their median reads "low" —
+// the threshold of stats.js's muscle-volume hint (docs/insights.md rule
+// 4), here over the chosen period instead of four weeks. An untrained
+// muscle is not "low", it is 0. The selected row also says what the rate
+// is made of ("12 sets + 4 secondary · 3 workouts"). The muscle FILTER
 // stays unwindowed: it narrows the workout list, which has every workout.
-const muscleBodyHtml = ({ allMuscles, byName, layout, hints }) => {
+const WEEK_MS = 7 * 864e5;
+// How many weeks the period really covers: never more than there is
+// history, or a gym joined three weeks ago would look undertrained on "1 yr".
+function periodWeeks(all, range, now = Date.now()) {
+  const first = all.reduce((t, w) => Math.min(t, w.startedAt), now);
+  const have = Math.max(1, (now - first) / WEEK_MS);
+  return range === 'all' ? have : Math.min(have, (now - rangeFrom(range, now)) / WEEK_MS);
+}
+const rate1 = (v) => String(Math.round(v * 10) / 10);
+
+const muscleBodyHtml = ({ all, allMuscles, byName, layout, hints }) => {
   const range = rangeOf(getSettings());
   const from = rangeFrom(range);
   const windowed = byName.filter((w) => w.startedAt >= from);
   const usage = usageByMuscle(windowed, layout);
-  // a secondary set is worth half (stats.js does the same): the bar and
-  // the order follow that weight, the line says the secondary share apart
-  const weighted = (r) => r.sets + r.secondary / 2;
+  const weeks = periodWeeks(all, range);
   const rows = allMuscles
     .map((mu) => ({ mu, ...(usage.get(mu) ?? { sets: 0, secondary: 0, workouts: 0 }) }))
-    .sort((a, b) => weighted(b) - weighted(a) || a.mu.localeCompare(b.mu));
-  const max = (rows[0] && weighted(rows[0])) || 1;
+    .map((r) => ({ ...r, rate: (r.sets + r.secondary / 2) / weeks }))
+    .sort((a, b) => b.rate - a.rate || a.mu.localeCompare(b.mu));
+  const trained = rows.map((r) => r.rate).filter((v) => v > 0).sort((x, y) => x - y);
+  const band = trained.length >= 4 ? [quantile(trained, 0.25), quantile(trained, 0.75)] : null;
+  const lowUnder = trained.length >= 4 ? quantile(trained, 0.5) / 2 : 0;
+  const max = rows[0]?.rate || 1;
+  const pct = (v) => Math.round((v / max) * 100);
   // sets whose machine is gone or untagged — count them, or the card
   // silently disagrees with the workout list's totals. Cardio is no
   // muscle set (usageByMuscle skips it, like the hints), so its sets
@@ -255,20 +289,25 @@ const muscleBodyHtml = ({ allMuscles, byName, layout, hints }) => {
     return k + (m?.muscles?.length || m?.secondaryMuscles?.length ? 0 : e.sets.length);
   }, 0), 0);
   return `
-      <div class="map-mode" id="muscle-range">${rangeChipsHtml(range)}</div>
+      <p class="muted card-note">sets per week${band ? ' · shaded: where most of your muscles sit' : ''}</p>
       <div id="muscle-list">
         ${muscleFilter ? `<button type="button" class="muscle-row" data-muscle=""
           aria-pressed="false">All muscles</button>` : ''}
-        ${rows.map((r) => `
-        <button type="button" class="muscle-row${muscleFilter === r.mu ? ' sel' : ''}"
-          data-muscle="${esc(r.mu)}" aria-pressed="${muscleFilter === r.mu}">
+        ${rows.map((r) => {
+    const low = r.rate > 0 && r.rate < lowUnder;
+    const sel = muscleFilter === r.mu;
+    return `
+        <button type="button" class="muscle-row${sel ? ' sel' : ''}${low ? ' low' : ''}"
+          data-muscle="${esc(r.mu)}" aria-pressed="${sel}">
           <span class="spread"><span>${esc(r.mu)}</span>
-            <span class="m-count">${plural(r.sets, 'set')}${r.secondary
-              ? ` + ${r.secondary} secondary` : ''}${r.workouts
-              ? ` · ${plural(r.workouts, 'workout')}` : ''}</span></span>
-          <span class="bar-track"><span class="bar-fill"
-            style="width:${Math.round((weighted(r) / max) * 100)}%"></span></span>
-        </button>${hints.filter((it) => it.muscle === r.mu).map((it) => hintHtml(it, 'muscle-hint')).join('')}`).join('')}
+            <span class="m-count">${low ? '<span class="m-low">low</span> · ' : ''}<b>${rate1(r.rate)}</b> / wk</span></span>
+          <span class="bar-track">${band ? `<span class="bar-band" style="left:${pct(band[0])}%;width:${
+    Math.max(1, pct(band[1]) - pct(band[0]))}%"></span>` : ''}<span class="bar-fill"
+            style="width:${pct(r.rate)}%"></span></span>${sel ? `
+          <span class="m-detail">${plural(r.sets, 'set')}${r.secondary
+    ? ` + ${r.secondary} secondary` : ''}${r.workouts ? ` · ${plural(r.workouts, 'workout')}` : ''}</span>` : ''}
+        </button>${hints.filter((it) => it.muscle === r.mu).map((it) => hintHtml(it, 'muscle-hint')).join('')}`;
+  }).join('')}
       </div>
       ${lost ? `<p class="muted">${plural(lost, 'set')} can't be attributed —
         their machine is gone or has no muscles tagged.</p>` : ''}`;
@@ -283,19 +322,9 @@ const muscleCard = {
       <div id="muscle-body">${muscleBodyHtml(ctx)}</div>
     </section>`;
   },
-  // one delegated listener on the body (the Progress range chips rewrite
-  // what is in it): a muscle row toggles its filter, a range chip the window
+  // a muscle row toggles its filter
   wire(root) {
     root.querySelector('#muscle-body')?.addEventListener('click', (e) => {
-      const chip = e.target.closest('#muscle-range .chip');
-      if (chip) {
-        saveSettings({ ...getSettings(), historyRange: chip.dataset.range });
-        // the Progress chart shows the same window: the whole view follows
-        keepFocus(root, () => renderHistory(root));
-        // the rows under the chips re-sort; the chips stay under the thumb
-        keepInView(root, '#muscle-range');
-        return;
-      }
       const row = e.target.closest('.muscle-row');
       if (!row) return;
       const m = row.dataset.muscle;
@@ -308,12 +337,17 @@ const muscleCard = {
   },
 };
 
-// --- This week: one number, twelve weeks of bars, that week's workouts ---
+// --- This week: one number, the period's weeks as bars, that week's workouts ---
 // The switch under the bars picks what they count (`settings.historyMetric`,
 // device-local like the range — merge.js does not sync it); a bar picks the
 // week that the title, the number, the day row and the list describe. Follows the filters (only the
-// hints read everything), and ends in the way into the Workouts screen.
-const WEEKS = 12;
+// hints read everything). The bars span the period on top of the page: 4,
+// 12 or 52 weeks, and for "All" every week since the first workout —
+// never fewer than twelve, never more than two years of them (a bar is a
+// touch target; the Workouts screen has the rest).
+const BAR_WEEKS = { '4w': 4, '12w': 12, '1y': 52 };
+const barWeeks = (ctx) => BAR_WEEKS[rangeOf(ctx.s)]
+  ?? Math.min(104, Math.max(12, Math.ceil(periodWeeks(ctx.all, 'all')) + 1));
 const METRICS = [['workouts', 'Workouts'], ['sets', 'Sets'], ['volume', 'Volume'], ['minutes', 'Time']];
 const metricOf = (s) => (METRICS.some(([k]) => k === s.historyMetric) ? s.historyMetric : 'sets');
 const metricValue = (b, metric) => (metric === 'volume' || metric === 'minutes'
@@ -331,7 +365,7 @@ const dayMonth = (t) => fmtDay(t).replace(/^\S+ /, '');
 // to compare with too. Computed once per render (html and wire share it).
 function weekData(ctx) {
   if (!ctx.weeks) {
-    const all = weeklyBuckets(ctx.workouts, { weeks: WEEKS + 1, layout: ctx.layout });
+    const all = weeklyBuckets(ctx.workouts, { weeks: barWeeks(ctx) + 1, layout: ctx.layout });
     ctx.weeks = { all, bars: all.slice(1) };
   }
   const { all, bars } = ctx.weeks;
@@ -386,7 +420,6 @@ const weekCard = {
       <div class="chart-wrap" id="week-chart"></div>
       <div class="seg" id="week-tiles" role="group" aria-label="What the bars count"></div>
       <div id="week-workouts"></div>
-      <button type="button" id="open-workouts" class="btn">All workouts (${ctx.workouts.length}) ›</button>
     </section>`,
   wire(root, ctx) {
     const { workouts, s, unit, layout } = ctx;
@@ -424,7 +457,7 @@ const weekCard = {
         key: String(b.weekStart.getTime()), label: dayMonth(b.weekStart), v: metricValue(b, metric),
       })), {
         bare: true, // the picked week's value stands large above the bars
-        label: `${title} per week, last ${WEEKS} weeks`,
+        label: `${title} per week, last ${bars.length} weeks`,
         selectedKey: pickedWeek == null ? null : String(pickedWeek),
         onSelect: (bar) => {
           pickedWeek = Number(bar.key);
@@ -440,10 +473,6 @@ const weekCard = {
       saveSettings({ ...getSettings(), historyMetric: tile.dataset.metric });
       keepFocus(root, drawWeek);
     });
-    root.querySelector('#open-workouts').addEventListener('click', () => {
-      screen = 'workouts';
-      renderHistory(root);
-    });
     drawWeek();
   },
 };
@@ -453,9 +482,8 @@ const weekCard = {
 // line over the range, the latest top set and what it gained in the range
 // (or "plateau", where stats.js says so). A row tap opens that machine's
 // full chart under it — one at a time; the open row again closes it. The
-// range chips pick the window (`settings.historyRange`, device-local —
-// merge.js does not sync it), the chart's selection the workout shown
-// under it.
+// period on top of the page picks the window, the chart's selection the
+// workout shown under it.
 const ROW_LIMIT = 5;
 const RANGES = [['4w', '4 wk'], ['12w', '12 wk'], ['1y', '1 yr'], ['all', 'All']];
 const rangeOf = (s) => (RANGES.some(([k]) => k === s.historyRange) ? s.historyRange : '12w');
@@ -574,15 +602,14 @@ function progressRowsHtml(ctx, range) {
 
 // plain .chip, not .chip.sm: the small chip leaves "All" 40px wide
 const rangeChipsHtml = (range) => RANGES.map(([k, label]) => `<button type="button"
-      class="chip${k === range ? ' sel' : ''}" data-range="${k}" aria-pressed="${k === range}">${label}</button>`)
+      class="seg-btn${k === range ? ' sel' : ''}" data-range="${k}" aria-pressed="${k === range}">${label}</button>`)
   .join('');
 
 const progressCard = {
-  html: ({ recent, s }) => `
+  html: ({ recent }) => `
     <section class="card" id="progress-card">
       <h2>Progress</h2>
       ${recent.length ? `
-      <div class="map-mode" id="range-chips">${rangeChipsHtml(rangeOf(s))}</div>
       <div class="prog-rows" id="machine-chips"></div>`
     // a filter combination can leave no machine at all — say so
     : '<p class="muted">No machines match this filter.</p>'}
@@ -591,7 +618,6 @@ const progressCard = {
     const { workouts, recent, s, unit, hints } = ctx;
     if (!recent.length) return;
     const rowsEl = root.querySelector('#machine-chips');
-    const rangeEl = root.querySelector('#range-chips');
 
     // Redraws THIS card's rows and, under the open one, its chart. The rows
     // are written whole, so #chart is a NEW node per draw and is looked up
@@ -599,7 +625,6 @@ const progressCard = {
     // and nothing outside this function may re-render it mid-gesture.
     const drawProgress = () => {
       const range = rangeOf(getSettings());
-      rangeEl.innerHTML = rangeChipsHtml(range);
       rowsEl.innerHTML = progressRowsHtml(ctx, range);
       if (progressClosed) return;
       const key = shownKey(recent);
@@ -701,15 +726,6 @@ const progressCard = {
       // the chart that closed above this row took its height with it
       keepInView(root, `.prog-row[data-key="${cssStr(key)}"]`);
     });
-    rangeEl.addEventListener('click', (e) => {
-      const chip = e.target.closest('.chip');
-      if (!chip) return;
-      saveSettings({ ...getSettings(), historyRange: chip.dataset.range });
-      keepFocus(root, drawProgress);
-      // the Muscles card counts the same window (its listener sits on the body)
-      const muscles = root.querySelector('#muscle-body');
-      if (muscles && ctx.allMuscles.length) muscles.innerHTML = muscleBodyHtml(ctx);
-    });
     drawProgress();
   },
 };
@@ -720,6 +736,10 @@ const progressCard = {
 // Chips: the last PATH_CHIPS of them, newest first, plus "All · N workouts"
 // — every route at once, a way drawn thicker the more workouts walked it.
 // The map is read-only (drawLayout measures nothing outside the editor).
+// The card is a FOLD, shut until asked for: the map is the tallest thing
+// on the page and the one looked at least often. Its heading is the
+// toggle and says how many routes wait inside; open or shut is remembered
+// on the device (`settings.historyPathsOpen`, not synced).
 const PATH_CHIPS = 5;
 const PATH_EMPTY = 'Shows the route you walked through the gym, machine by machine. '
   + 'It needs workouts logged live — sets typed in afterwards carry no time, '
@@ -741,17 +761,31 @@ const median = (xs) => quantile([...xs].sort((x, y) => x - y), 0.5);
 const switches = (n) => `${n} ${n === 1 ? 'switch' : 'switches'}`;
 
 const pathCard = {
-  html: (ctx) => (ctx.layout ? `
+  html(ctx) {
+    if (!ctx.layout) return '';
+    const n = pathsOf(ctx).length;
+    const open = ctx.s.historyPathsOpen === true;
+    return `
     <section class="card" id="path-card">
-      <h2>Walking paths</h2>
-      ${pathsOf(ctx).length ? `
+      <h2 class="fold-h"><button type="button" class="fold-head" id="path-toggle" aria-expanded="${open}">
+        <span>Walking paths</span>
+        <span class="fold-meta">${n ? plural(n, 'route') : 'no routes yet'} <i aria-hidden="true">›</i></span>
+      </button></h2>
+      ${!open ? '' : n ? `
       <div class="chip-select scroll" id="path-chips"></div>
       <div class="map-wrap"><svg id="path-map" role="img"></svg></div>
       <div id="path-stats"></div>` : `<p class="muted">${esc(pathEmpty(ctx))}</p>`}
-    </section>` : ''),
+    </section>`;
+  },
   wire(root, ctx) {
+    root.querySelector('#path-toggle')?.addEventListener('click', () => {
+      const s = getSettings();
+      saveSettings({ ...s, historyPathsOpen: s.historyPathsOpen !== true });
+      keepFocus(root, () => renderHistory(root));
+      keepInView(root, '#path-toggle'); // the map opens under it, not over it
+    });
     const paths = pathsOf(ctx);
-    if (!paths.length) return;
+    if (!paths.length || ctx.s.historyPathsOpen !== true) return;
     const { layout } = ctx;
     const chipsEl = root.querySelector('#path-chips');
     const svg = root.querySelector('#path-map');
@@ -814,6 +848,41 @@ const pathCard = {
       keepFocus(root, drawPath);
     });
     drawPath();
+  },
+};
+
+// --- Workouts: the last three, and the way to all of them ---
+// The newest of the filtered list as rows — a tap opens that workout on
+// the Workouts screen (the one-shot `focusWorkoutId`, like the chart's
+// "Open workout ›"). An empty list is a filter's doing: without a single
+// workout the whole overview gives way to the empty state. The calendar, the full list with its editor and
+// back-logging live there; the button under the rows says so.
+const RECENT = 3;
+const workoutsCard = {
+  html: ({ workouts }) => `
+    <section class="card" id="recent-card">
+      <h2>Workouts</h2>
+      ${workouts.length ? `<div class="prog-rows" id="recent-list">${workouts.slice(-RECENT).reverse().map((w) => `
+        <button type="button" class="recent-row" data-wid="${esc(w.id)}">
+          <span class="pr-main"><span class="pr-name">${fmtDay(w.startedAt)}${w.name ? ` · ${esc(w.name)}` : ''}</span>
+            <span class="pr-sub">${plural(setCount(w), 'set')}${minsPart(w)}</span></span>
+          <i aria-hidden="true">›</i>
+        </button>`).join('')}</div>` : '<p class="muted">No workouts match this filter.</p>'}
+      <button type="button" id="open-workouts" class="btn">All workouts (${workouts.length}) ›</button>
+      <p class="muted card-note">Calendar, every workout to edit, and logging a past one.</p>
+    </section>`,
+  wire(root) {
+    root.querySelector('#recent-list')?.addEventListener('click', (e) => {
+      const row = e.target.closest('.recent-row');
+      if (!row) return;
+      focusWorkoutId = row.dataset.wid;
+      screen = 'workouts';
+      renderHistory(root);
+    });
+    root.querySelector('#open-workouts').addEventListener('click', () => {
+      screen = 'workouts';
+      renderHistory(root);
+    });
   },
 };
 

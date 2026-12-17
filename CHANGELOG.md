@@ -5,6 +5,22 @@ the `APP_VERSION` it went out as where it had one (Settings shows the
 installed build). Moved verbatim out of TODO.md on 2026-10-23, which now
 holds open work only.
 
+## 2026-12-17s
+
+Shipped 2026-12-17 (`2026-12-17s`): **History's overview has one period
+switch and five cards in reading order** — step 3 of the rebuild, which
+completes it. "4 wk · 12 wk · 1 yr · All" stands once on top and stays in
+reach while scrolling; the week bars, the Progress rows and Muscles all
+count that period (the two chip rows inside the cards are gone). **Muscles
+says sets per week**, which reads the same on every period: a shaded band
+shows where most of your muscles sit, a muscle under half the typical one
+says "low", and the selected row tells what its number is made of.
+**Walking paths is a fold** — its heading says how many routes there are,
+a tap opens the map in place, and the device remembers it. **A Workouts
+card** lists the last three (a tap opens that one) above the way to the
+calendar, the full list and back-logging. On a desktop: This week beside
+Progress, Muscles beside Walking paths and Workouts.
+
 ## 2026-12-17r
 
 Shipped 2026-12-17 (`2026-12-17r`): **History's Progress card is a list of

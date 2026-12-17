@@ -27,7 +27,7 @@ own logged workouts") has `url: null`, so route and busy render no link.
 | busy | Train log screen, below the machine head | the machine on screen, on `weekday` (today), from an hour before `h0` to an hour after the window ends (`h1` is its end hour: "18–19 h" shows 17:00–19:59) — counted in hours of the week (`inBusyWindow()`), so a window touching midnight reaches into the neighbouring weekday: "Mondays 23–24 h" still shows at 00:30 on Tuesday, "Mondays 0–1 h" from 23:00 on Sunday |
 | rest | the rest overlay, under "Next:" (train.js `openRestOverlay`) | — |
 | plateau | History → Progress, `#chart-note` under the chart | the picked machine, exercise AND grip |
-| muscle-gap, muscle-volume | History → Muscles, a line under the muscle's row | — |
+| muscle-gap, muscle-volume | History → Muscles, a line under the muscle's row (the row's own "low" mark uses rule 4's threshold over the period picked on the page — history.js `muscleBodyHtml`; change both together) | — |
 | frequency | History → This week, between the tiles and the bars | — |
 | route | the plan builder, above the items in List view (plan.js); the plan's row on the start screen says "· reorder?" (train.js `planListCard`) | a plan named like `workout` |
 

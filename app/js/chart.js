@@ -160,8 +160,9 @@ export function lineChart(container, points, {
 }
 
 // bars: [{key, label, v}] oldest first, one column each. A zero column is a
-// 2-unit stub so it reads as 0, not as missing. x labels on every third
-// column counted back from the last, which reads "now". selectedKey picks
+// 2-unit stub so it reads as 0, not as missing. x labels counted back from
+// the last column, which reads "now": every third up to 18 columns (each
+// one up to 6), four across the chart beyond that. selectedKey picks
 // the initial column (default the last); onSelect(bar, i) on change only.
 // `format(v, bar)` writes the selected bar's value (default: rounded, plus
 // `unit`); it gets the bar too, for a value that needs more than its number.
@@ -193,7 +194,8 @@ export function barChart(container, bars, {
   const found = bars.findIndex((b) => b.key === selectedKey);
   const sel = found < 0 ? n - 1 : found;
 
-  const xLabels = bars.map((b, i) => ((n - 1 - i) % 3 ? '' : `
+  const every = n <= 6 ? 1 : n <= 18 ? 3 : Math.ceil(n / 4);
+  const xLabels = bars.map((b, i) => ((n - 1 - i) % every ? '' : `
     <text class="c-tick" x="${(left(i) + bw / 2).toFixed(1)}" y="${H - 8}" text-anchor="middle">${i === n - 1 ? 'now' : esc(b.label ?? '')}</text>`)).join('');
 
   const draw = (s) => {
