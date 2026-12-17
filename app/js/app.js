@@ -5,7 +5,7 @@ import { renderGym } from './gym.js';
 import { renderHistory } from './history.js';
 import { renderAi } from './ai.js';
 import { renderSettings, setPendingPairCode } from './settings.js';
-import { initSteppers, initNumericOverwrite, initFocusCentering, applyTheme, REROUTE } from './ui.js';
+import { initSteppers, initNumericOverwrite, initFocusCentering, initKeyboard, applyTheme, REROUTE } from './ui.js';
 import { initAmbientSync, syncHealth, onSyncActivity } from './sync.js';
 import { onWriteError, getSettings } from './store.js';
 
@@ -125,6 +125,7 @@ if (framed) {
   // Every focused field lands centred above the keyboard, with its context
   // (on the log screen: steppers AND the log button, via data-focus-context).
   initFocusCentering();
+  initKeyboard();
   initAmbientSync(); // M2: pull on open/visible, debounced push after edits
   onSyncActivity(updateSyncBadge);
   onWriteError(showStorageAlert);

@@ -647,12 +647,21 @@ with `padding-left: var(--rail)`, so `#view` still ends at the window's
 right edge. A view that brings `.cols` gets a wide column (`--col: 1120px`
 via `#view:has(.cols)`) and sets the wrapper's children side by side:
 History's card rows (`overviewRows`), AI, and — with `.col` wrappers that
-each hold several cards — Settings, the Gym page and the start screen. On a
+each hold several cards — Settings, the Gym page, the start screen, the
+workout overview, the plan builder (plan left, "Add from your gym" and the
+save buttons right) and Workouts (the calendar `.side-stick` left, the list
+right). The LOG screen is `.cols` too: its form, and beside it `.log-side`
+— the workout's exercise rows (`planRows` / `wirePlanRows`, the overview's
+own card, the block being logged marked `.here`), `display: none` on a
+phone like the hub's `.hub-desk`. On a
 phone `.cols` / `.col` are plain blocks, so SOURCE ORDER is the phone's
 order: put a card where it belongs on the phone and pick its column by
-which wrapper it sits in. Every other screen (a workout, the plan builder,
-a machine's card, Workouts) stays one 640px column — a form does not get
-better by being stretched. The Train HUB is the one screen that renders
+which wrapper it sits in. Every other screen (a machine's card, the bind
+screen, the plans list, the tour) stays one 640px column — and starts at
+the WIDE column's left edge (`--edge`), not centred: going from a
+two-column screen into a form must not move the page's left edge. The rail
+carries one entry the phone's tabbar does not: `#gym` (`a.rail-only`) —
+on a phone the Gym stays a tile of the hub. The Train HUB is the one screen that renders
 more for a desktop than a phone shows: under its tiles `renderHub` appends
 `.cols.hub-desk` — the shared "Planned workouts" card (`planListCard`, the
 start screen's own) beside the latest five workouts — which is
@@ -666,7 +675,13 @@ the plan no height) and, from 1200px, is a grid on `#view`: plan left,
 where it is declared, so the `:root` one never sees a view's own `--col`.
 Hover feedback is a separate `(hover: hover)` block — on a touch screen a
 `:hover` sticks to the last thing tapped. `smoke/desktop.spec.mjs` pins the
-rail, the columns, the breakpoint and the editor's grid. MINIMAL MODE swaps the Train
+rail, the columns, the breakpoint and the editor's grid. A KEYBOARD is
+handled once (`initKeyboard()`, ui.js, delegated): Escape closes an
+overlay, else leaves a field, else clicks the innermost visible
+`.back-row`; ↑/↓ in a stepper field click its own + and −; Enter in a
+stepper field of the log form clicks `#log-set`. Every key presses a
+control that is on screen — no second code path. Focus rings for buttons
+and links sit behind `(hover: hover) and (pointer: fine)`. MINIMAL MODE swaps the Train
 ROUTE's renderer: with the device-local `settings.minimal` on, `#train`
 renders app/js/minimal.js's `renderMinimal(view, { entry: true })` instead
 of `renderTrain`, and route() puts `body.minimal-mode` on, which hides the

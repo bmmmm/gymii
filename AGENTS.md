@@ -74,8 +74,8 @@ exist because breaking them was once a real bug.
 - `app/js/sync.js` + `app/js/merge.js` — cross-device sync (E2E, or
   explicit plain mode without a secure context); frozen public API;
   `docs/sync-protocol.md` is the wire contract.
-- `app/js/app.js` — hash-router; `#gym` is deliberately NOT in the tabbar,
-  nor is `#tour` (`app/js/tour.js`, the guided tour — once on a device's
+- `app/js/app.js` — hash-router; `#gym` is deliberately NOT in the phone's
+  tabbar (a rail entry from 960px only, `a.rail-only`), nor is `#tour` (`app/js/tour.js`, the guided tour — once on a device's
   first start, again from Settings → Help).
 - `app/js/map.js` — shared floor-map renderer (imports only `esc` and the
   placement geometry of `app/js/geometry.js` — `freeSpot`, `overlapsSolid`,

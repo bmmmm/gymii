@@ -5,6 +5,22 @@ the `APP_VERSION` it went out as where it had one (Settings shows the
 installed build). Moved verbatim out of TODO.md on 2026-10-23, which now
 holds open work only.
 
+## 2026-12-17p
+
+Shipped 2026-12-17 (`2026-12-17p`): **the rest of the app uses a desktop
+window too.** The log screen shows the workout's exercises beside the form
+(done/open, the current block marked, a click opens another); the workout
+overview, the plan builder (plan left, "Add from your gym" with its map
+right) and Workouts (calendar left, list right) are two columns. The rail
+gets a Gym entry — the phone's tabbar stays at four tabs. A keyboard works:
+Escape closes an overlay or goes back, ↑/↓ step a number field, Enter logs
+the set; buttons and links show a focus ring when tabbed to. Narrow screens
+start at the wide column's left edge instead of centred, so the page no
+longer jumps sideways between screens, and the floor plan editor scrolls
+its own column when a short window cannot hold it. All of it from 960px;
+below, the geometry of every touched screen is unchanged (diffed against
+main at 393px and 900px).
+
 ## 2026-12-17o
 
 Shipped 2026-12-17 (`2026-12-17o`): **a shorter log form.** Three things

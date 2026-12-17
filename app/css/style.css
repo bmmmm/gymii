@@ -1422,7 +1422,8 @@ body.minimal-mode #view { padding-bottom: calc(24px + env(safe-area-inset-bottom
 
 /* the Train hub's desktop half (train.js renderHub) — off on a phone,
    where the hub only navigates */
-.hub-desk { display: none; }
+.hub-desk, .log-side, #tabbar a.rail-only { display: none; }
+.plan-row.here { background: var(--surface-2); box-shadow: inset 3px 0 0 var(--accent); }
 .hub-recent { min-height: 44px; padding: 10px 0; }
 .hub-recent .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
@@ -1455,11 +1456,19 @@ body.minimal-mode #view { padding-bottom: calc(24px + env(safe-area-inset-bottom
 
   /* --gutter is restated HERE: a custom property is resolved where it is
      declared, so the :root one would never see a view's own --col */
+  /* A narrow screen starts at the WIDE column's left edge instead of
+     sitting centred: going from a two-column screen into a form and back
+     must not move the page's left edge. --edge is that edge; the right
+     padding takes whatever the column leaves. */
   #view {
     --gutter: max(32px, calc((100% - var(--col)) / 2 + 16px));
+    --edge: max(32px, calc((100% - 1120px) / 2 + 16px));
     padding-top: 28px;
     padding-bottom: 48px;
+    padding-left: var(--edge);
+    padding-right: max(32px, calc(100% - var(--edge) - var(--col) + 32px));
   }
+  #tabbar a.rail-only { display: flex; }
 
   #tabbar {
     top: 0; right: auto;
@@ -1512,10 +1521,17 @@ body.minimal-mode #view { padding-bottom: calc(24px + env(safe-area-inset-bottom
     #view:has(.cols) { --col: 1120px; }
     .cols, .cols.hub-desk { display: flex; align-items: flex-start; gap: 16px; }
     .cols > * { flex: 1 1 0; min-width: 0; }
+    /* a side column: narrower than the form it serves, and it stays in
+       sight while the other one scrolls */
+    .cols > .log-side { display: block; flex: 0 0 360px; position: sticky; top: 0; }
+    .cols > .side-stick { flex: 0 0 420px; position: sticky; top: 0; }
     /* side by side, two columns must start on one line */
     .col > :first-child { margin-top: 0; }
 
-    #view:has(#map-editor:not([hidden])) { --col: 800px; }
+    #view:has(#map-editor:not([hidden])) {
+      --col: 800px;
+      padding-left: var(--gutter); padding-right: var(--gutter);
+    }
   }
 }
 
@@ -1533,7 +1549,9 @@ body.minimal-mode #view { padding-bottom: calc(24px + env(safe-area-inset-bottom
       align-content: start;
     }
     #view:has(#map-editor:not([hidden])) > * { grid-column: 1 / -1; }
-    #view:has(#map-editor:not([hidden])) > #map-editor { grid-column: 1; grid-row: 3; position: sticky; top: 0; align-self: start; }
+    /* its own scroller as a last resort: with Move on, the toolbar rows
+       can outgrow a short window, and a sticky box hides what overflows */
+    #view:has(#map-editor:not([hidden])) > #map-editor { grid-column: 1; grid-row: 3; position: sticky; top: 0; align-self: start; max-height: 100dvh; overflow-y: auto; }
     /* named rows: #gym-back is display:none here, and an auto-placed
        Find row would slip into its free row ABOVE the plan */
     #view:has(#map-editor:not([hidden])) > #find-row { grid-row: 4; grid-column: 1; }
@@ -1551,6 +1569,12 @@ body.minimal-mode #view { padding-bottom: calc(24px + env(safe-area-inset-bottom
   .btn:hover:not(:disabled), .chip:hover, .tile:hover, .stepper button:hover { filter: brightness(1.15); }
   #tabbar a:hover:not(.active) { color: var(--text); }
   .back-row:hover { color: var(--text); }
+}
+/* Tab through the app and see where you are. Buttons and links only —
+   fields have their own focus outline — and only where a keyboard is the
+   likely reason: a tap on a phone must not leave a ring behind. */
+@media (hover: hover) and (pointer: fine) {
+  :is(a, button, summary, [tabindex]):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 }
 @media (hover: hover) and (min-width: 960px) {
   #tabbar a:hover:not(.active) { background: var(--surface-2); }

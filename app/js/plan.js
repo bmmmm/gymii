@@ -215,6 +215,7 @@ export function renderPlanBuilder(root, opts = {}, onClose) {
       <button type="button" id="plan-back" class="back-row">‹ Back</button>
       <h1>${stored ? 'Edit plan' : 'Plan workout'}</h1>
       ${[notice, bindNotice].filter(Boolean).map((n) => `<p class="notice" role="status">${esc(n)}</p>`).join('')}
+      <div class="cols"><div class="col">
       <section class="card">
         <h2>Name</h2>
         <div class="row">
@@ -268,6 +269,7 @@ export function renderPlanBuilder(root, opts = {}, onClose) {
         <p class="muted">One line, like your plan is written: sets × reps and a
           weight, or a time like <em>20min</em> for cardio. No machine needed yet.</p>
       </section>`}
+      </div><div class="col">
       ${view === 'list' && machines.length ? `
       <section class="card">
         <h2>Add from your gym</h2>
@@ -289,7 +291,8 @@ export function renderPlanBuilder(root, opts = {}, onClose) {
       <button id="plan-start" class="btn btn-next btn-big">Save &amp; start workout</button>
       ${stored ? '<button id="plan-delete" class="btn btn-danger">Delete plan</button>' : ''}
       <button id="plan-cancel" class="btn">Cancel</button>
-      <p id="plan-msg" class="muted" role="status"></p>`;
+      <p id="plan-msg" class="muted" role="status"></p>
+      </div></div>`;
     bindNotice = '';
 
     // textarea content goes in via value, never innerHTML — user data can
