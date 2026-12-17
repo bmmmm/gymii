@@ -306,10 +306,10 @@ const muscleCard = {
   },
 };
 
-// --- This week: four totals, twelve weeks of bars, that week's workouts ---
-// The tiles pick what the bars count (`settings.historyMetric`, device-local
-// like the range — merge.js does not sync it); a bar picks the week that the
-// title, the tiles and the list describe. Follows the filters (only the
+// --- This week: one number, twelve weeks of bars, that week's workouts ---
+// The switch under the bars picks what they count (`settings.historyMetric`,
+// device-local like the range — merge.js does not sync it); a bar picks the
+// week that the title, the number, the day row and the list describe. Follows the filters (only the
 // hints read everything), and ends in the way into the Workouts screen.
 const WEEKS = 12;
 const METRICS = [['workouts', 'Workouts'], ['sets', 'Sets'], ['volume', 'Volume'], ['minutes', 'Time']];
@@ -339,42 +339,75 @@ function weekData(ctx) {
 }
 const weekTitle = ({ bar, isNow }) => (isNow ? 'This week' : `Week of ${dayMonth(bar.weekStart)}`);
 
-const statTileHtml = ([key, title], { bar, before }, metric, unit) => `
-      <button type="button" class="tile stat${key === metric ? ' sel' : ''}" data-metric="${key}"
-        aria-pressed="${key === metric}">
-        <span class="tile-title">${title}</span>
-        <span class="tile-value">${esc(metricText(bar, key, unit))}</span>
-        <span class="tile-sub">vs ${esc(metricText(before, key, unit))} the week before</span>
-      </button>`;
+// The picked week's number, written large: "15 sets", "≥ 3,873 kg",
+// "2:29 h" — the digits bold, the unit beside them — and under it how the
+// week before did. A trend ("▲ 12 %") only where both weeks are whole and
+// known: the running week reads "week in progress" instead (comparing a
+// Thursday with a full week called every week a loss), an open volume
+// ("≥", "—") gets none.
+const COUNT_UNIT = { workouts: 'workout', sets: 'set' };
+function weekHeroHtml({ bar, before, isNow }, metric, unit) {
+  const text = metricText(bar, metric, unit);
+  const v = metricValue(bar, metric);
+  const split = COUNT_UNIT[metric] ? [text, v === 1 ? COUNT_UNIT[metric] : `${COUNT_UNIT[metric]}s`]
+    : text.match(/^(.*\d)\s+(\D+)$/)?.slice(1) ?? [text, ''];
+  const prev = metricValue(before, metric);
+  const open = metric === 'volume' && (bar.volumeOpen || before.volumeOpen);
+  const pct = prev > 0 ? Math.round((v / prev - 1) * 100) : null;
+  const trend = isNow ? 'week in progress'
+    : open || pct == null ? '' : `${pct > 0 ? '▲' : pct < 0 ? '▼' : '='} ${Math.abs(pct)} %`;
+  return `
+      <div class="hero-value"><b>${esc(split[0])}</b>${split[1] ? ` <span>${esc(split[1])}</span>` : ''}</div>
+      <p class="hero-delta${!isNow && pct > 0 && !open ? ' up' : ''}">${trend
+    ? `<span class="hero-trend">${trend}</span> · ` : ''}<span class="hero-cmp">vs ${
+    esc(metricText(before, metric, unit))} the week before</span></p>`;
+}
+
+// Monday to Sunday of the picked week, a day lit when a workout started on it.
+const weekDaysHtml = (items) => {
+  const on = new Set(items.map((w) => (new Date(w.startedAt).getDay() + 6) % 7));
+  return ['M', 'T', 'W', 'T', 'F', 'S', 'S']
+    .map((d, i) => `<span class="${on.has(i) ? 'on' : ''}">${d}</span>`).join('');
+};
+
+const metricSegHtml = (metric) => METRICS.map(([key, title]) => `
+      <button type="button" class="seg-btn${key === metric ? ' sel' : ''}" data-metric="${key}"
+        aria-pressed="${key === metric}">${title}</button>`).join('');
 
 const weekCard = {
   html: (ctx) => `
     <section class="card" id="week-card">
       <h2 id="week-title">${weekTitle(weekData(ctx))}</h2>
-      <div class="tile-grid" id="week-tiles"></div>
+      <div class="week-hero" id="week-hero" role="status"></div>
+      <div class="week-days" id="week-days" aria-hidden="true"></div>
       ${ctx.hints.filter((it) => it.kind === 'frequency').map((it) => hintHtml(it, 'week-hint')).join('')}
       <div class="chart-wrap" id="week-chart"></div>
+      <div class="seg" id="week-tiles" role="group" aria-label="What the bars count"></div>
       <div id="week-workouts"></div>
       <button type="button" id="open-workouts" class="btn">All workouts (${ctx.workouts.length}) ›</button>
     </section>`,
   wire(root, ctx) {
     const { workouts, s, unit, layout } = ctx;
     const titleEl = root.querySelector('#week-title');
+    const heroEl = root.querySelector('#week-hero');
+    const daysEl = root.querySelector('#week-days');
     const tilesEl = root.querySelector('#week-tiles');
     const chartEl = root.querySelector('#week-chart');
     const holder = root.querySelector('#week-workouts');
 
-    // Title, tiles and list for the picked week — never the chart: this
-    // also runs from the chart's onSelect, mid-gesture.
+    // Title, number, days and list for the picked week — never the chart:
+    // this also runs from the chart's onSelect, mid-gesture.
     const drawWeekBody = () => {
       const week = weekData(ctx);
       const metric = metricOf(getSettings());
       titleEl.textContent = weekTitle(week);
-      tilesEl.innerHTML = METRICS.map((m) => statTileHtml(m, week, metric, unit)).join('');
+      heroEl.innerHTML = weekHeroHtml(week, metric, unit);
+      tilesEl.innerHTML = metricSegHtml(metric);
       const from = week.bar.weekStart.getTime();
       const to = new Date(week.bar.weekStart);
       to.setDate(to.getDate() + 7); // calendar step, as stats.js buckets them (DST)
       const items = workouts.filter((w) => w.startedAt >= from && w.startedAt < to.getTime());
+      daysEl.innerHTML = weekDaysHtml(items);
       // a fresh #week-list per draw: wireWorkoutList adds its listeners to
       // the node, and a reused one would collect a set per picked week
       holder.innerHTML = items.length ? '<div id="week-list"></div>'
@@ -387,10 +420,8 @@ const weekCard = {
       const { bars } = weekData(ctx);
       barChart(chartEl, bars.map((b) => ({
         key: String(b.weekStart.getTime()), label: dayMonth(b.weekStart), v: metricValue(b, metric),
-        text: metricText(b, metric, unit),
       })), {
-        // the selected bar reads exactly like its tile ("2:29 h", "≥ 3,873 kg")
-        format: (_v, bar) => bar.text,
+        bare: true, // the picked week's value stands large above the bars
         label: `${title} per week, last ${WEEKS} weeks`,
         selectedKey: pickedWeek == null ? null : String(pickedWeek),
         onSelect: (bar) => {
@@ -402,7 +433,7 @@ const weekCard = {
     };
 
     tilesEl.addEventListener('click', (e) => {
-      const tile = e.target.closest('.tile');
+      const tile = e.target.closest('.seg-btn');
       if (!tile) return;
       saveSettings({ ...getSettings(), historyMetric: tile.dataset.metric });
       keepFocus(root, drawWeek);

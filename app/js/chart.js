@@ -165,23 +165,30 @@ export function lineChart(container, points, {
 // the initial column (default the last); onSelect(bar, i) on change only.
 // `format(v, bar)` writes the selected bar's value (default: rounded, plus
 // `unit`); it gets the bar too, for a value that needs more than its number.
+// the bare bar chart's padding — exported for the test that taps a bar
+export const BARE_PAD = { l: 4, r: 4, t: 6, b: 26 };
+
 export function barChart(container, bars, {
   unit = '', label = 'Bar chart', selectedKey = null, onSelect = null,
-  format = (v) => fmtVal(v, unit),
+  format = (v) => fmtVal(v, unit), bare = false,
 } = {}) {
   if (!bars.length) {
     inert(container, 'No data yet.');
     return;
   }
-  const H = 200;
-  const pad = { l: 42, r: 18, t: 22, b: 28 };
+  // `bare`: bars and their dates only — no grid, no y axis, no value over
+  // the selected bar. For a chart whose selected value is written large
+  // right above it (History's week card); the bars then only say "how did
+  // the weeks compare" and which one is picked.
+  const H = bare ? 132 : 200;
+  const pad = bare ? BARE_PAD : { l: 42, r: 18, t: 22, b: 28 };
   const n = bars.length;
   const vals = bars.map((b) => (b.v > 0 ? b.v : 0));
   const ticks = niceTicks(0, Math.max(...vals));
   const top = ticks[ticks.length - 1];
   const Y = (v) => H - pad.b - (v / (top || 1)) * (H - pad.t - pad.b);
   const col = (W - pad.l - pad.r) / n;
-  const bw = col * 0.7;
+  const bw = col * (bare ? 0.78 : 0.7);
   const left = (i) => pad.l + i * col + (col - bw) / 2;
   const found = bars.findIndex((b) => b.key === selectedKey);
   const sel = found < 0 ? n - 1 : found;
@@ -195,18 +202,18 @@ export function barChart(container, bars, {
       const y = zero ? Y(0) - 2 : Y(vals[i]);
       return `
       <rect class="c-bar${i === s ? ' sel' : ''}${zero ? ' zero' : ''}" data-key="${esc(b.key)}"
-        x="${left(i).toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${(Y(0) - y).toFixed(1)}" rx="3"/>`;
+        x="${left(i).toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${(Y(0) - y).toFixed(1)}" rx="${bare ? 5 : 3}"/>`;
     }).join('');
     const valueY = (vals[s] ? Y(vals[s]) : Y(0) - 2) - 6;
     container.innerHTML = `
     <svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" role="img"
       aria-label="${esc(label)}">
-      ${gridHtml(ticks, Y, pad)}
+      ${bare ? '' : gridHtml(ticks, Y, pad)}
       ${xLabels}
       <g class="c-bars has-sel">${rects}
-      </g>
+      </g>${bare ? '' : `
       <text class="c-label" x="${(left(s) + bw / 2).toFixed(1)}" y="${valueY.toFixed(1)}"
-        text-anchor="middle">${esc(format(vals[s], bars[s]))}</text>
+        text-anchor="middle">${esc(format(vals[s], bars[s]))}</text>`}
     </svg>`;
   };
   interactive(container, {

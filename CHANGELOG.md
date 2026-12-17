@@ -5,6 +5,17 @@ the `APP_VERSION` it went out as where it had one (Settings shows the
 installed build). Moved verbatim out of TODO.md on 2026-10-23, which now
 holds open work only.
 
+## 2026-12-17q
+
+Shipped 2026-12-17 (`2026-12-17q`): **History's week card is one number
+instead of four boxes** — step 1 of the overview rebuild. The picked
+week's value stands large ("15 sets", "2:29 h"), the week before under it,
+with a percent trend between two whole weeks (the running week says "week
+in progress" instead of losing to a full one). Seven marks show which days
+were trained. The bars lost their grid and axis and only compare the
+weeks; a switch under them picks what is counted (Workouts · Sets · Volume
+· Time). Dragging across the bars still walks through the weeks.
+
 ## 2026-12-17p
 
 Shipped 2026-12-17 (`2026-12-17p`): **the rest of the app uses a desktop
