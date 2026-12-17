@@ -79,6 +79,8 @@ const root = {
   },
   querySelectorAll: () => [],
 };
+// the Walking-paths fold is open for the suite (its own block shuts it)
+store.saveSettings({ ...store.getSettings(), historyPathsOpen: true });
 const render = () => { byId = new Map(); renderHistory(root); };
 // a tab tap: app.js passes { entry: true }
 const enter = () => { byId = new Map(); renderHistory(root, { entry: true }); };
@@ -138,11 +140,15 @@ assert.equal(root.querySelector('#machine-chips').innerHTML.match(/class="prog-r
 
 // Two screens. The overview analyses; the Workouts screen holds what you
 // did, day by day and workout by workout, and the form that adds one.
-const order = (heads) => heads.map((h) => root.innerHTML.search(new RegExp(`<h2[^>]*>${h}`)));
-const overviewOrder = order(['This week', 'Progress', 'Walking paths', 'Muscles']);
+// (a folding card's heading holds its toggle)
+const order = (heads) => heads.map((h) => root.innerHTML.search(new RegExp(`<h2[^>]*>(?:<button[^>]*>\\s*<span>)?${h}`)));
+const overviewOrder = order(['This week', 'Progress', 'Muscles', 'Walking paths', 'Workouts']);
 assert.ok(overviewOrder.every((i) => i > 0), 'every overview card renders');
 assert.deepEqual(overviewOrder.slice().sort((a, b) => a - b), overviewOrder,
-  'the overview: this week, progress, walking paths, then muscles');
+  'the overview: this week, progress, muscles, walking paths, then the workouts');
+assert.ok(root.innerHTML.indexOf('id="range-chips"') < overviewOrder[0]
+  && (root.innerHTML.match(/data-range="/g) ?? []).length === 4,
+'ONE period switch, above every card — no card carries its own');
 assert.ok(!root.innerHTML.includes('id="workout-list"'), 'the full list is not on the overview');
 assert.ok(root.innerHTML.includes('All workouts (3) ›'), 'the way in counts what it leads to');
 openWorkouts();
@@ -265,14 +271,14 @@ assert.ok(!root.querySelector('#workout-list').innerHTML.includes('class="workou
 backToOverview();
 
 // the range is a device setting and survives a re-render
-root.querySelector('#range-chips').listeners.click(clickOn('.chip', { range: '4w' }));
+root.querySelector('#range-chips').listeners.click(clickOn('.seg-btn', { range: '4w' }));
 assert.equal(store.getSettings().historyRange, '4w', 'a range chip is saved');
 assert.ok(chartEl().innerHTML.includes('No data in this range.'),
   'and narrows the chart (the fixtures are older than four weeks)');
 assert.equal(pickEl().innerHTML, '', 'an empty range shows no stale pick');
 render();
-assert.ok(/class="chip sel" data-range="4w"/.test(root.innerHTML), 'the range survives a re-render');
-root.querySelector('#range-chips').listeners.click(clickOn('.chip', { range: 'all' }));
+assert.ok(/class="seg-btn sel" data-range="4w"/.test(root.innerHTML), 'the range survives a re-render');
+root.querySelector('#range-chips').listeners.click(clickOn('.seg-btn', { range: 'all' }));
 
 // the picked machine survives the save that re-renders everything
 tapMachine(K('m2'));
@@ -641,7 +647,7 @@ list().listeners.click(clickOn('.edit-w', { wid: 'wbare' }));
   render();
 }
 
-// --- the Muscles card counts the window the range chips pick ---
+// --- the Muscles card says sets per week over the period on top ---
 {
   const keep = store.getLayout();
   const keepW = store.getWorkouts();
@@ -650,21 +656,33 @@ list().listeners.click(clickOn('.edit-w', { wid: 'wbare' }));
   const day = 864e5;
   const at = (ago, n) => ({ id: `win${ago}`, startedAt: Date.now() - ago * day, finishedAt: Date.now() - ago * day + 36e5,
     entries: [entry('mwin', 41, 'Calf raise', Array.from({ length: n }, () => ({ reps: 10, weight: 20 })))] });
-  store.saveWorkouts([at(200, 5), at(60, 3), at(2, 2)]);
-  const count = () => root.innerHTML.match(/data-muscle="Calves"[\s\S]*?m-count">([^<]*)</)?.[1];
+  store.saveWorkouts([at(210, 5), at(60, 3), at(2, 2)]);
+  const rowHtml = () => root.innerHTML.slice(root.innerHTML.indexOf('data-muscle="Calves"')).split('</button>')[0];
+  const rate = () => rowHtml().match(/<b>([^<]*)<\/b> \/ wk/)?.[1];
+  const pick = (range) => root.querySelector('#range-chips').listeners.click(clickOn('.seg-btn', { range }));
   store.saveSettings({ ...store.getSettings(), historyRange: 'all' });
   enter();
-  assert.equal(count(), '10 sets · 3 workouts', 'All: every workout counts');
-  root.querySelector('#muscle-body').listeners.click({ target: { closest: (sel) =>
-    (sel === '#muscle-range .chip' ? { dataset: { range: '4w' } } : null) } });
-  assert.equal(store.getSettings().historyRange, '4w', 'a range chip on the Muscles card sets the shared range');
-  assert.equal(count(), '2 sets · 1 workout', '4 wk: only the last four weeks');
-  // the Progress card's chips move the Muscles rows too, without a full render
-  const body = root.querySelector('#muscle-body');
-  root.querySelector('#range-chips').listeners.click(clickOn('.chip', { range: '12w' }));
-  assert.ok(/data-muscle="Calves"[\s\S]*?m-count">5 sets · 2 workouts</.test(body.innerHTML),
-    'a Progress range tap redraws the Muscles rows for the new window');
-  assert.ok(body.innerHTML.includes('data-range="12w" aria-pressed="true"'), 'and its chips show the same range');
+  assert.equal(rate(), '0.3', 'All: ten sets over the thirty weeks of history');
+  assert.ok(!root.innerHTML.includes('id="muscle-range"'), 'the card has no range chips of its own');
+  pick('4w');
+  assert.equal(store.getSettings().historyRange, '4w', 'the period switch is saved');
+  assert.equal(rate(), '0.5', '4 wk: the two sets of the last four weeks, per week');
+  pick('12w');
+  assert.equal(rate(), '0.4', '12 wk: five sets over twelve weeks');
+  pick('1y');
+  assert.equal(rate(), '0.3', '1 yr: divided by the thirty weeks there IS history for, not by fifty-two');
+  // what the rate is made of: on the selected row
+  assert.ok(!rowHtml().includes('m-detail'), 'the breakdown is not on every row');
+  root.querySelector('#muscle-body').listeners.click(clickOn('.muscle-row', { muscle: 'Calves' }));
+  assert.ok(rowHtml().includes('class="m-detail">10 sets · 3 workouts<'), 'the selected row says sets and workouts');
+  root.querySelector('#muscle-body').listeners.click(clickOn('.muscle-row', { muscle: '' }));
+  // the week bars span the same period
+  const barsIn = () => (root.querySelector('#week-chart').innerHTML.match(/<rect class="c-bar/g) ?? []).length;
+  assert.equal(barsIn(), 52, '1 yr: fifty-two weekly bars');
+  pick('4w');
+  assert.equal(barsIn(), 4, '4 wk: four');
+  pick('all');
+  assert.equal(barsIn(), 32, 'All: every week since the first workout, the one it fell in included');
   store.saveSettings({ ...store.getSettings(), historyRange: 'all' });
   store.saveLayout(keep);
   store.saveWorkouts(keepW);
@@ -893,8 +911,20 @@ const min = 60000;
 store.saveWorkouts([{ id: 'bare', name: 'Typed in', startedAt: dayAt(4, 17), finishedAt: dayAt(4, 18),
   entries: [entry('m1', 14, 'Leg press', sets(2)), entry('m2', 3, 'Lat pulldown', sets(2))] }]);
 enter();
-assert.ok(/<h2>Walking paths<\/h2>\s*<p class="muted">Shows the route you walked/.test(root.innerHTML),
-  'without a single `at` the card explains what it needs');
+assert.ok(/no routes yet[\s\S]{0,120}<\/h2>\s*<p class="muted">Shows the route you walked/.test(root.innerHTML),
+  'without a single `at` the card says so in its heading and, open, explains what it needs');
+// the card is a fold: shut, it is its heading alone — and remembered
+{
+  const toggle = () => root.querySelector('#path-toggle').listeners.click();
+  toggle();
+  assert.equal(store.getSettings().historyPathsOpen, false, 'the toggle is saved on the device');
+  assert.ok(root.innerHTML.includes('id="path-toggle" aria-expanded="false"')
+    && !root.innerHTML.includes('Shows the route you walked'), 'shut: the heading alone');
+  enter();
+  assert.ok(root.innerHTML.includes('id="path-toggle" aria-expanded="false"'), 'and it stays shut on the next visit');
+  toggle();
+  assert.ok(root.innerHTML.includes('id="path-toggle" aria-expanded="true"'), 'a second tap opens it again');
+}
 assert.ok(!root.innerHTML.includes('id="path-map"'), 'and draws no map');
 root.querySelector('#name-filter').listeners.click(clickOn('.chip', { name: 'Typed in' }));
 assert.ok(root.innerHTML.includes('<p class="muted">Shows the route you walked'),
@@ -922,7 +952,7 @@ assert.ok(pathStats().includes('3 machines · 2 switches · 0 back-tracks'), 'th
 // a name filter that hides every live-logged workout: the text blames the filter
 render();
 root.querySelector('#name-filter').listeners.click(clickOn('.chip', { name: 'Typed in' }));
-assert.ok(/<h2>Walking paths<\/h2>\s*<p class="muted">No live-logged workout under this name\.<\/p>/.test(root.innerHTML),
+assert.ok(/<\/h2>\s*<p class="muted">No live-logged workout under this name\.<\/p>/.test(root.innerHTML),
   'the filter took the routes away, not the back-logging');
 root.querySelector('#name-filter').listeners.click(clickOn('.chip', { name: '' }));
 assert.ok(root.innerHTML.includes('id="path-map"'), 'and they come back with the filter off');
@@ -970,7 +1000,7 @@ const layoutKey = [...mem.keys()].find((k) => /^gymii\.[^.]+\.layout$/.test(k));
 const savedLayout = mem.get(layoutKey);
 localStorage.removeItem(layoutKey);
 render();
-assert.ok(!/<h2>Walking paths/.test(root.innerHTML), 'no layout, no path card');
+assert.ok(!root.innerHTML.includes('Walking paths'), 'no layout, no path card');
 mem.set(layoutKey, savedLayout);
 
 // --- grips: one Progress chip per grip, and the editor fixes a grip ---
@@ -1059,9 +1089,13 @@ mem.set(layoutKey, savedLayout);
     entries: [{ machineId: 'cp', num: 1, label: 'Chest press', settings: {}, sets: [{ reps: 10, weight: 40 }, { reps: 10, weight: 40 }] }] }]);
   enter();
   const row = (mu) => root.innerHTML.slice(root.innerHTML.indexOf(`data-muscle="${mu}"`)).split('</button>')[0];
-  assert.ok(row('Chest').includes('2 sets · 1 workout') && row('Chest').includes('width:100%'), 'the chest: two sets, the full bar');
-  assert.ok(row('Triceps').includes('0 sets + 2 secondary · 1 workout') && row('Triceps').includes('width:50%'),
-    'the triceps: two secondary sets, half the bar');
+  // one day of history counts as one week: the rate is the weighted sets
+  assert.ok(row('Chest').includes('<b>2</b> / wk') && row('Chest').includes('width:100%'), 'the chest: two sets, the full bar');
+  assert.ok(row('Triceps').includes('<b>1</b> / wk') && row('Triceps').includes('width:50%'),
+    'the triceps: two secondary sets are worth one, half the bar');
+  root.querySelector('#muscle-body').listeners.click(clickOn('.muscle-row', { muscle: 'Triceps' }));
+  assert.ok(row('Triceps').includes('0 sets + 2 secondary · 1 workout'), 'selected, it says the secondary share apart');
+  root.querySelector('#muscle-body').listeners.click(clickOn('.muscle-row', { muscle: '' }));
   store.saveWorkouts([]);
 }
 
@@ -1116,7 +1150,7 @@ mem.set(layoutKey, savedLayout);
   ]);
   enter();
   const row = (mu) => root.innerHTML.slice(root.innerHTML.indexOf(`data-muscle="${mu}"`)).split('</button>')[0];
-  assert.ok(row('Calves').includes('1 set · 1 workout'), `the treadmill is no calf set — ${row('Calves')}`);
+  assert.ok(row('Calves').includes('<b>1</b> / wk'), `the treadmill is no calf set — ${row('Calves')}`);
   assert.ok(!root.innerHTML.includes("can't be attributed"),
     'cardio sets — tagged, untagged or of a deleted cardio machine — are not reported as lost');
   const u = store.usageByMuscle(store.getWorkouts(), g);
@@ -1228,7 +1262,7 @@ mem.set(layoutKey, savedLayout);
 
   // 6. range chips (drawProgress)
   expectKept('range-chips', { range: '4w' },
-    () => root.querySelector('#range-chips').listeners.click(clickOn('.chip', { range: '4w' })),
+    () => root.querySelector('#range-chips').listeners.click(clickOn('.seg-btn', { range: '4w' })),
     'range chip');
   assert.equal(store.getSettings().historyRange, '4w', 'range chip: the tap really switched the range');
 
@@ -1308,6 +1342,52 @@ mem.set(layoutKey, savedLayout);
   list().listeners.click(clickOn('.edit-w', { wid: 'wi' }));
   assert.ok(list().innerHTML.includes('class="edit-date"'), 'the editor is open');
   assert.ok(list().innerHTML.includes(`#14 ${icon('🦵')} Leg press`), 'the editor\'s entry title carries it too');
+  store.saveWorkouts([]);
+}
+
+// --- the overview's Workouts card: the last three, a tap opens that one ---
+// --- and the Muscles band: where most muscles sit, "low" under half the median ---
+{
+  const g = store.newLayout('Overview cards gym');
+  const mus = ['Chest', 'Lats', 'Quads', 'Glutes', 'Calves', 'Abs'];
+  mus.forEach((mu, i) => g.machines.push({ id: `oc${i}`, num: i + 1, label: `${mu} machine`, x: i * 5, y: 0, w: 4, h: 3,
+    settingsFields: [], muscles: [mu] }));
+  store.saveLayout(g);
+  const t = Date.now();
+  const n = (k) => Array.from({ length: k }, () => ({ reps: 10, weight: 20 }));
+  // four workouts on four days; per muscle 12, 10, 8, 8 sets, Calves 2, Abs none
+  const per = [3, 2.5, 2, 2];
+  store.saveWorkouts([4, 3, 2, 1].map((ago, k) => ({ id: `oc-w${k}`, name: k % 2 ? 'B' : 'A',
+    startedAt: t - ago * 864e5, finishedAt: t - ago * 864e5 + 50 * 60000,
+    entries: [...per.map((x, i) => entry(`oc${i}`, i + 1, `${mus[i]} machine`, n(k === 0 ? Math.round(x * 4) - 3 * Math.floor(x) : Math.floor(x)))),
+      ...(k === 0 ? [entry('oc4', 5, 'Calves machine', n(2))] : [])] })));
+  store.saveSettings({ ...store.getSettings(), historyRange: '12w' });
+  enter();
+  const row = (mu) => root.innerHTML.slice(root.innerHTML.indexOf(`data-muscle="${mu}"`)).split('</button>')[0];
+  assert.ok(root.innerHTML.includes('shaded: where most of your muscles sit'), 'five trained muscles: the band is explained');
+  assert.ok(row('Chest').includes('class="bar-band"') && row('Abs').includes('class="bar-band"'), 'and drawn on every track');
+  assert.ok(root.innerHTML.includes('class="muscle-row low"') && row('Calves').includes('class="m-low">low<'),
+    'a trained muscle under half the median says "low" in words');
+  assert.ok(!row('Abs').includes('m-low') && row('Abs').includes('<b>0</b> / wk'), 'an untrained one is 0, not low');
+  assert.ok(!row('Chest').includes('m-low'), 'the top muscle is not');
+
+  const recent = () => root.querySelector('#recent-list');
+  const recentHtml = () => { const h = root.innerHTML; const i = h.indexOf('id="recent-list"'); return h.slice(i, h.indexOf('</section>', i)); };
+  const names = [...recentHtml().matchAll(/data-wid="([^"]*)"/g)].map((m) => m[1]);
+  assert.deepEqual(names, ['oc-w3', 'oc-w2', 'oc-w1'], 'the last three workouts, newest first');
+  assert.ok(/pr-name">[^<]* · B<\/span>\s*<span class="pr-sub">\d+ sets · 50 min</.test(recentHtml()),
+    'a row: day, name, sets and duration');
+  assert.ok(root.innerHTML.includes('All workouts (4) ›'), 'under them the way to all four');
+  recent().listeners.click(clickOn('.recent-row', { wid: 'oc-w2' }));
+  assert.ok(onWorkouts(), 'a row opens the Workouts screen');
+  const opened = root.querySelector('#workout-list').innerHTML.split('<details').find((c) => c.startsWith(' class="workout" open'));
+  assert.ok(opened?.includes('data-wid="oc-w2"'), 'with that workout unfolded');
+  backToOverview();
+  // Abs is tagged and never trained: its filter leaves no workout
+  root.querySelector('#muscle-body').listeners.click(clickOn('.muscle-row', { muscle: 'Abs' }));
+  assert.ok(/id="recent-card">\s*<h2>Workouts<\/h2>\s*<p class="muted">No workouts match this filter\.</.test(root.innerHTML)
+    && root.innerHTML.includes('All workouts (0) ›'), 'a filter that leaves nothing: the card says so and keeps its door');
+  root.querySelector('#muscle-body').listeners.click(clickOn('.muscle-row', { muscle: '' }));
   store.saveWorkouts([]);
 }
 

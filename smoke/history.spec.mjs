@@ -54,7 +54,30 @@ test('the workout editor holds 44px targets, 16px fields, no sideways scroll', a
   expect(tiny, 'fields iOS would zoom into in the workout editor').toEqual([]);
 });
 
-test('the walking-paths card draws the latest route', async ({ page }) => {
+test('one period switch drives the bars; the overview holds 44px targets and no sideways scroll', async ({ page }) => {
+  await expect(page.locator('#week-chart .c-bar')).toHaveCount(12);
+  await page.locator('#range-chips [data-range="4w"]').click();
+  await expect(page.locator('#week-chart .c-bar')).toHaveCount(4);
+  await expect(page.locator('#range-chips [data-range="4w"]')).toBeFocused();
+  await page.locator('#path-toggle').click(); // measured with the fold open
+  await expect(page.locator('#path-map .path-leg')).not.toHaveCount(0);
+  expect(await page.evaluate(findOverflow), 'the overview overflows').toBeNull();
+  const { small, tiny } = await page.evaluate(measure);
+  expect(small, 'undersized touch targets on the overview').toEqual([]);
+  expect(tiny, 'fields iOS would zoom into on the overview').toEqual([]);
+});
+
+test('a row of the Workouts card opens that workout', async ({ page }) => {
+  const row = page.locator('#recent-list .recent-row').nth(1);
+  await row.click();
+  await expect(page.locator('#view h1')).toHaveText('Workouts');
+  await expect(page.locator('#workout-list details.workout[open]')).toHaveCount(1);
+});
+
+test('the walking-paths card is a fold and draws the latest route once opened', async ({ page }) => {
+  await expect(page.locator('#path-map')).toHaveCount(0);
+  await page.locator('#path-toggle').click();
+  await expect(page.locator('#path-toggle')).toHaveAttribute('aria-expanded', 'true');
   await expect(page.locator('#path-chips .chip.sel')).toHaveText(/^[A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2}$/);
   await expect(page.locator('#path-map .path-leg')).not.toHaveCount(0);
 });

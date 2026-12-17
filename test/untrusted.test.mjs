@@ -425,6 +425,7 @@ assert.ok(root.innerHTML.includes(`value="2.5&quot;`), 'settings: weight step es
 assert.ok(root.innerHTML.includes('Weight step (kg&quot;'), 'settings: unit escaped');
 
 // --- History: the workout card, its editor, the machine picker ---
+store.saveSettings({ ...store.getSettings(), historyPathsOpen: true }); // the path card is a fold, shut by default
 renderHistory(fresh(), { entry: true });
 noRaw(root.innerHTML, 'history overview');
 inert(root.querySelector('#path-stats').innerHTML, 'walking path card');

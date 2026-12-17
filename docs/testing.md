@@ -129,7 +129,7 @@ there would be invisible to a fresh clone, to CI and to cloud agents.
   set just logged, and a finish mid-rest leaves no timer and no tone at the
   old zero (`workout.spec.mjs`),
   and the History tab (`history.spec.mjs`, demo gym): a Progress row names
-  the chart, a bar tap opens that week, the Workouts screen and the
+  the chart, a bar tap opens that week, the period switch drives the bars, a row of the Workouts card opens that workout, the Workouts screen and the
   workout editor pass the same 44px / 16px / no-overflow measures, and the
   path card draws a route; the True black theme (`layout.spec.mjs`: the
   chip flips `html[data-theme]`, survives a reload, is on `<html>` with
