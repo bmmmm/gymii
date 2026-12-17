@@ -25,6 +25,14 @@ test('the machine list editor holds 44px targets, 16px fields, no sideways scrol
   await page.locator('#machine-list .mrow').first().locator('select[data-field="brand"]').selectOption('__other');
   await expect(page.locator('#machine-list .mrow-other').first()).toBeVisible();
   await holdsTheRules(page, 'the list editor');
+  // findOverflow cannot see this one: the card clips what a row lets stick
+  // out, so the page never scrolls — the fields were simply cut off
+  const sticksOut = await page.evaluate(() => [...document.querySelectorAll('#machine-list .mrow')]
+    .flatMap((row) => [...row.querySelectorAll('input, select, button')]
+      .filter((el) => el.getBoundingClientRect().width
+        && el.getBoundingClientRect().right > row.getBoundingClientRect().right)
+      .map((el) => `${el.className || el.dataset.field} in row ${row.dataset.id}`)));
+  expect(sticksOut, 'controls reaching past their row at 320px').toEqual([]);
 });
 
 test('the machine card\'s brand fold-out holds the same rules', async ({ page }) => {

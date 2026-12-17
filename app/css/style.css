@@ -327,10 +327,13 @@ input:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-col
    plus an "add" dropdown. Wraps instead of scrolling sideways — a table on
    a phone would hide half its columns. */
 .mlist { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
-.mrow { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--border); border-radius: 10px; }
+/* minmax(0, 1fr), not the implicit `auto` column: that one is as wide as
+   its widest child WANTS to be, and a text field wants ~20 characters — at
+   320px every field of a row stuck 77px out of it, cut off by the card. */
+.mrow { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 10px; border: 1px solid var(--border); border-radius: 10px; }
 .mrow-head { display: flex; gap: 8px; }
 .mrow-num { flex: 0 0 64px; width: 64px; text-align: center; }
-.mrow-label { flex: 1; }
+.mrow-label { flex: 1; min-width: 0; }
 .mrow-selects { display: flex; gap: 8px; }
 .mrow-selects select { flex: 1; min-width: 0; }
 /* brand names are longer than "Strength" — "Technogym (gym)" was cut off

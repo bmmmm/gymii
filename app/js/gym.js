@@ -216,6 +216,8 @@ export function renderGym(root) {
   // One-shot hint for a refused machine number, shown on the next card render.
   let numMsg = '';
   let numMsgShown = false; // a stale hint goes with the next accepted number
+  // +1/-1 while a stepper's own click is being handled, else 0 (changeNum)
+  let stepDir = 0;
   const numTaken = (n, self) => layout.machines.some((m) => m !== self && m.num === n);
   const takenMsg = (n, self) => `#${n} is already ${
     layout.machines.find((m) => m !== self && m.num === n).label} — every number names one machine.`;
@@ -440,6 +442,15 @@ export function renderGym(root) {
     releaseTarget.removeEventListener('pointercancel', pointerReleased);
     if (cardRefreshDue) setTimeout(refreshCard, 0);
   };
+  // The machine number's ± (ui.js initSteppers, a document-level click
+  // handler) raises `change` synchronously inside the click: seen here on
+  // the way DOWN, the direction is known by then, and gone right after.
+  props.addEventListener('click', (e) => {
+    const btn = e.target.closest?.('.step-up, .step-down');
+    if (!btn) return;
+    stepDir = btn.classList.contains('step-up') ? 1 : -1;
+    setTimeout(() => { stepDir = 0; }, 0);
+  }, true);
   props.addEventListener('pointerdown', () => {
     pointerHeld = true;
     releaseTarget.addEventListener('pointerup', pointerReleased);
@@ -901,6 +912,9 @@ export function renderGym(root) {
     if (!selectedId) return;
     unlockedId = unlockedId === selectedId ? null : selectedId;
     lastTap = null;
+    // arranging is a real editing gesture too: the "find #N" pulse dims
+    // every other machine, exactly the ones to steer around
+    findHighlightId = null;
     redraw();
     renderProps();
   };
@@ -1017,7 +1031,9 @@ export function renderGym(root) {
     panel.innerHTML = '<p class="muted">Loading library…</p>';
     const list = await templateList();
 
+    const blank = !(layout.machines.length || layout.shapes?.length);
     panel.innerHTML = `
+      ${list.length ? '<p class="muted tpl-head">Ready-made gyms — tap one to load it:</p>' : ''}
       ${list.map((t) => {
         const where = [t.city, t.country].filter(Boolean).join(', ');
         return `<button class="btn tpl-load" data-file="${esc(t.file)}"
@@ -1026,8 +1042,8 @@ export function renderGym(root) {
       }).join('') || '<p class="muted">Library is empty.</p>'}
       <button class="btn" id="tpl-file-btn">From file…</button>
       <input type="file" hidden accept=".json,application/json" id="tpl-file-input">
-      <p class="muted" id="tpl-msg">Loading a template replaces the current layout
-      (workout history stays).</p>
+      <p class="muted" id="tpl-msg">${blank ? 'Your workout history stays as it is.'
+    : 'Loading a template replaces the current layout (workout history stays).'}</p>
       <p class="muted"><a class="linkish" target="_blank" rel="noopener"
         href="https://github.com/bmmmm/gymii/issues/new?template=01-gym-template.yml">Share
         your gym</a> — send in your floor plan and it becomes part of this library.</p>`;
@@ -1043,7 +1059,13 @@ export function renderGym(root) {
     const apply = (data) => {
       importData(data);
       renderGym(root);
+      // the Templates card is the page's last: show what was loaded, from
+      // the top, not the foot of the new gym
+      root.scrollTo?.(0, 0);
     };
+    // nothing to replace, nothing to guard: on a fresh gym the second tap
+    // was a hurdle with a warning about a layout that did not exist
+    const nothingToLose = () => !(layout.machines.length || layout.shapes?.length);
     panel.addEventListener('click', async (e) => {
       if (e.target.closest('#tpl-file-btn')) {
         panel.querySelector('#tpl-file-input').click();
@@ -1051,7 +1073,8 @@ export function renderGym(root) {
       }
       const btn = e.target.closest('.tpl-load');
       if (!btn) return;
-      if (!twoTapConfirm(btn, 'Tap again to replace current layout', btn.dataset.label)) return;
+      if (!nothingToLose()
+        && !twoTapConfirm(btn, 'Tap again to replace current layout', btn.dataset.label)) return;
       try {
         apply(await fetch(btn.dataset.file, { cache: 'no-store' }).then((r) => r.json()));
       } catch (err) {
@@ -1105,7 +1128,15 @@ export function renderGym(root) {
   // is a machine's identity in plans and on the map, so a taken one is
   // refused and the field shows the old one again.
   const changeNum = (m, field) => {
-    const n = Math.max(1, Math.round(parseFloat(field.value) || 1));
+    let n = Math.max(1, Math.round(parseFloat(field.value) || 1));
+    // A ± STEP walks on to the next free number: in a gym numbered 1–17
+    // every single step lands on a neighbour's number, and the stepper did
+    // nothing but refuse. A TYPED number is meant exactly, so that one is
+    // still refused when taken. Downwards there may be nothing free.
+    const dir = stepDir;
+    stepDir = 0;
+    while (dir && n >= 1 && numTaken(n, m)) n += dir;
+    if (n < 1) n = m.num; // nothing free below: stay, silently — its own number is never "taken"
     if (numTaken(n, m)) {
       field.value = m.num;
       numMsg = takenMsg(n, m);
@@ -1323,6 +1354,17 @@ export function renderGym(root) {
     onFloor('#floor-w', 'w');
     onFloor('#floor-h', 'h');
   }
+
+  // A label nobody chose — "Machine 7", what addItem gives — selects itself
+  // on focus, so the first key replaces it: on a phone it otherwise takes
+  // nine backspaces before the name can be typed. A label somebody typed
+  // is left alone (the caret goes where the tap was). One delegated
+  // listener for the card's field and the list's rows.
+  props.addEventListener('focusin', (e) => {
+    const el = e.target;
+    if (el?.id !== 'm-label' && el?.dataset?.field !== 'label') return;
+    if (/^Machine \d+$/.test(el.value)) el.select?.();
+  });
 
   // Every props re-render replaces the whole card, and a chip tap is a
   // re-render — so the text field you were typing in would lose the caret

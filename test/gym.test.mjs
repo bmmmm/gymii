@@ -717,6 +717,50 @@ const chipTap = (value) => ({ target: { closest: () => ({ dataset: { value } }) 
   assert.ok(!props.innerHTML.includes('is already'), 'its own number is never "taken"');
 }
 
+// --- the number's ± steps on to the next FREE number; a typed one is exact ---
+{
+  const { root, props } = gymWithProps([mk('m1', 1, 10, 10), mk('m2', 2, 20, 10), mk('m3', 3, 30, 10)]);
+  fire(root.floor, 'pointerdown', { ...at(12, 11), target: onItem('m1') });
+  fire(root.floor, 'pointerup');
+  const num = () => store.getLayout().machines.find((m) => m.id === 'm1').num;
+  // ui.js's stepper: a click on the button, the `change` raised inside it
+  const step = (up, value) => {
+    const btn = { classList: { contains: (c) => c === (up ? 'step-up' : 'step-down') } };
+    props.listeners.click.forEach((fn) => fn({ target: { closest: () => btn } }));
+    const numEl = { value };
+    last(props.querySelector('#m-num'), 'change')({ target: numEl });
+    return numEl.value;
+  };
+  assert.equal(step(true, '2'), 4, '+ from #1 walks past #2 and #3 to the free #4');
+  assert.equal(num(), 4);
+  assert.ok(!props.innerHTML.includes('is already'), 'and refuses nothing');
+  assert.equal(step(false, '3'), 1, '− walks back down past them');
+  assert.equal(step(false, '1'), 1, 'at #1 there is nothing below');
+  fire(root.floor, 'pointerdown', { ...at(32, 11), target: onItem('m3') });
+  fire(root.floor, 'pointerup');
+  const m3 = () => store.getLayout().machines.find((m) => m.id === 'm3').num;
+  const numEl = { value: '2' };
+  props.listeners.click.forEach((fn) => fn({ target: { closest: () => ({ classList: { contains: () => true } }) } }));
+  await new Promise((r) => setTimeout(r, 0)); // the step is over: the next change is a typed one
+  last(props.querySelector('#m-num'), 'change')({ target: numEl });
+  assert.equal(m3(), 3, 'a TYPED taken number is still refused, never moved elsewhere');
+  assert.ok(props.innerHTML.includes('#2 is already'), 'and says why');
+}
+
+// --- a label nobody chose selects itself on focus ---
+{
+  const { props } = gymWithProps([mk('m1', 1, 10, 10)]);
+  const field = (id, value, dataset = {}) => {
+    const el = { id, value, dataset, selected: false, select() { el.selected = true; } };
+    last(props, 'focusin')({ target: el });
+    return el.selected;
+  };
+  assert.ok(field('m-label', 'Machine 7'), 'the card\'s default label: the first key replaces it');
+  assert.ok(field('ml-label-m1', 'Machine 12', { field: 'label' }), 'a list row\'s too');
+  assert.ok(!field('m-label', 'Chest press'), 'a label somebody typed keeps its caret');
+  assert.ok(!field('m-model', 'Machine 7'), 'and only the label field');
+}
+
 // --- grips: chips like the settings, custom grips lose their brackets ---
 {
   const { root, props } = gymWithProps([mk('m1', 1, 10, 10)]);
@@ -1207,6 +1251,46 @@ const openWithSyncedGrip = () => {
   await tap();
   assert.equal(fetched.filter((u) => u === 'templates/test.json').length, 1, 'the second tap loads');
   globalThis.fetch = realFetch;
+}
+
+// --- an EMPTY gym has nothing to replace: one tap loads ---
+{
+  const realFetch = globalThis.fetch;
+  const fetched = [];
+  globalThis.fetch = async (url) => {
+    fetched.push(url);
+    if (url === 'templates/index.json') {
+      return { json: async () => ({ templates: [{ name: 'Test gym', file: 'templates/test.json' }] }) };
+    }
+    throw new Error('offline');
+  };
+  const { props } = gymWithProps([]);
+  const panel = props.querySelector('#template-browser');
+  last(props.querySelector('#load-template'), 'click')();
+  await new Promise((r) => setTimeout(r, 0));
+  assert.ok(!panel.innerHTML.includes('replaces the current layout'), 'no warning about a layout that is not there');
+  const btn = {
+    dataset: { file: 'templates/test.json', label: 'Test gym' },
+    textContent: 'Test gym',
+    classList: { add() {}, remove() {}, contains: () => false },
+  };
+  await panel.listeners.click[0]({ target: { closest: (sel) => (sel === '.tpl-load' ? btn : null) } });
+  assert.equal(fetched.filter((u) => u === 'templates/test.json').length, 1, 'the first tap loads');
+  assert.equal(btn.textContent, 'Test gym', 'and arms nothing');
+  globalThis.fetch = realFetch;
+}
+
+// --- Move ends the "find #N" pulse: the dimmed machines are the ones to steer around ---
+{
+  const root = gymWith([mk('m1', 1, 10, 10), mk('m2', 2, 20, 10)]);
+  openMap(root);
+  const findNum = root.querySelector('#find-num');
+  findNum.value = '2';
+  root.querySelector('#find-go').listeners.click.at(-1)();
+  const drawn = () => root.floor.innerHTML;
+  assert.ok(drawn().includes('locate'), 'found: it pulses');
+  root.querySelector('#item-bar').listeners.click.at(-1)({ target: { closest: () => ({ id: 'item-move', dataset: {} }) } });
+  assert.ok(!drawn().includes('locate'), 'Move on: the plan is back to full contrast');
 }
 
 // --- find-by-number reads an ARMED field by what it shows ---
