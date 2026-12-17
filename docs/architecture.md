@@ -652,7 +652,13 @@ phone `.cols` / `.col` are plain blocks, so SOURCE ORDER is the phone's
 order: put a card where it belongs on the phone and pick its column by
 which wrapper it sits in. Every other screen (a workout, the plan builder,
 a machine's card, Workouts) stays one 640px column — a form does not get
-better by being stretched. The floor plan editor keeps the rail (it costs
+better by being stretched. The Train HUB is the one screen that renders
+more for a desktop than a phone shows: under its tiles `renderHub` appends
+`.cols.hub-desk` — the shared "Planned workouts" card (`planListCard`, the
+start screen's own) beside the latest five workouts — which is
+`display: none` below 960px. Still no JS reads the width: the markup is
+always there, CSS decides. On a phone the tiles ARE the hub; the rest would
+only push them apart. The floor plan editor keeps the rail (it costs
 the plan no height) and, from 1200px, is a grid on `#view`: plan left,
 `#props` right, both sticky, rows NAMED because `#gym-back` is
 `display: none` there and an auto-placed Find row would take its free row.

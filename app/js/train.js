@@ -428,11 +428,17 @@ function planListCard(layout, plans, workouts) {
 // The tab's neutral landing: one hero into the merged start flow (machine
 // or plan — renderStart carries both) plus small tiles to the areas that
 // used to hide further down the page or behind Settings. Deliberately
-// nothing else — the hub navigates, the screens behind it do the work.
+// nothing else ON A PHONE — the hub navigates, the screens behind it do the
+// work. A desktop window has the room the phone lacks: `.hub-desk` (hidden
+// below 960px, style.css) puts the plans and the latest workouts one click
+// closer. It is always rendered, so a resized window needs no re-render.
 function renderHub(root, layout, message) {
   const plans = getPlans();
   const workouts = getWorkouts();
   const last = workouts[workouts.length - 1] ?? null;
+  const s = getSettings();
+  const planCard = planListCard(layout, plans, workouts);
+  const recent = workouts.slice(-5).reverse();
   const status = todayStatus(plans, workouts);
   const heroSub = status ? statusText(status)
     : last ? lastWorkoutLabel(last)
@@ -464,6 +470,25 @@ function renderHub(root, layout, message) {
         <span class="tile-title">History</span>
         <span class="tile-sub">${last ? esc(lastWorkoutLabel(last)) : 'No workouts yet'}</span>
       </button>
+    </div>
+    <div class="cols hub-desk">
+      ${planCard.html}
+      ${recent.length ? `
+      <section class="card">
+        <h2>Latest workouts</h2>
+        ${recent.map((w) => {
+    const totals = workoutTotals(w, s);
+    const chain = machineChain(w);
+    return `<div class="recent-row hub-recent">
+          <span class="row-text">
+            <strong>${new Date(w.startedAt).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}${w.name
+    ? ` <span class="muted">· ${esc(w.name)}</span>` : ''}</strong>
+            <span class="muted">${[chain, totals].filter(Boolean).join(' · ')}</span>
+          </span>
+        </div>`;
+  }).join('')}
+        <button type="button" id="hub-all-workouts" class="btn">All of History ›</button>
+      </section>` : ''}
     </div>`;
 
   root.querySelector('#hub-start').addEventListener('click', () => {
@@ -477,6 +502,8 @@ function renderHub(root, layout, message) {
   // real route changes — the hash router takes it from here
   root.querySelector('#hub-gym').addEventListener('click', () => { location.hash = '#gym'; });
   root.querySelector('#hub-history').addEventListener('click', () => { location.hash = '#history'; });
+  planCard.wire(root);
+  root.querySelector('#hub-all-workouts')?.addEventListener('click', () => { location.hash = '#history'; });
   wireMinimalToggle(root);
 }
 
