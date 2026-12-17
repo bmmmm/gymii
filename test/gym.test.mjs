@@ -761,6 +761,31 @@ const chipTap = (value) => ({ target: { closest: () => ({ dataset: { value } }) 
   assert.ok(!field('m-model', 'Machine 7'), 'and only the label field');
 }
 
+// --- the card's foot: a way back, and a delete ends at the top of the view ---
+{
+  const { root, props } = gymWithProps([mk('m1', 1, 10, 10), mk('m2', 2, 20, 10)]);
+  let tops = 0;
+  root.scrollTo = () => { tops++; };
+  const open = (id, x) => {
+    fire(root.floor, 'pointerdown', { ...at(x, 11), target: onItem(id) });
+    fire(root.floor, 'pointerup');
+  };
+  open('m1', 12);
+  assert.ok(props.innerHTML.includes('id="props-close"'), 'the machine card ends with a way back');
+  last(props.querySelector('#props-close'), 'click')();
+  assert.ok(props.innerHTML.includes('id="machines-add"'), 'which shows the gym again');
+  assert.equal(tops, 1, 'from its top');
+  open('m2', 22);
+  const del = props.querySelector('#del-item');
+  const armed = new Set();
+  del.classList = { add: (c) => armed.add(c), remove: (c) => armed.delete(c), contains: (c) => armed.has(c) };
+  last(del, 'click')();
+  assert.equal(tops, 1, 'the arming tap moves nothing');
+  last(del, 'click')();
+  assert.equal(store.getLayout().machines.length, 1, 'the second tap deletes');
+  assert.equal(tops, 2, 'and the view returns to the plan and the Undo button');
+}
+
 // --- grips: chips like the settings, custom grips lose their brackets ---
 {
   const { root, props } = gymWithProps([mk('m1', 1, 10, 10)]);

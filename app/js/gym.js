@@ -1713,6 +1713,10 @@ export function renderGym(root) {
           <label class="field"><span>Doc link</span><input id="m-doc" type="text" inputmode="url"
             placeholder="https://…" value="${esc(stagedText(item, 'docUrl', item.docUrl || ''))}"></label>
           ${mapOpen ? '' : '<button id="props-map" class="btn">🗺 Show on the floor plan</button>'}
+          <!-- the card is three screens long and its way back was only at
+               its top: the foot gets one too -->
+          <button type="button" id="props-close" class="btn">${mapOpen
+    ? 'Done with this machine' : 'Done — all of the gym'}</button>
           <button id="del-item" class="btn btn-danger">Delete machine</button>
         </section>`;
 
@@ -1723,6 +1727,11 @@ export function renderGym(root) {
           setMapOpen(true);
         });
       }
+      props.querySelector('#props-close').addEventListener('click', () => {
+        select(null);
+        redraw(); // the editor's plan drops the selection outline
+        root.scrollTo?.(0, 0);
+      });
       props.querySelector('#m-num').addEventListener('change', (e) => changeNum(item, e.target));
       // "Sets per visit": a whole number from 1 up pins the machine's set
       // goal (store's `targetSets`); empty — or anything else — inherits the
@@ -1996,6 +2005,11 @@ export function renderGym(root) {
       save();
       select(null);
       redraw();
+      // The button sits at the foot of a long card, and what replaces the
+      // card is short: the view was left on its lower end, the plan the
+      // item just vanished from and the Undo that brings it back both out
+      // of sight.
+      root.scrollTo?.(0, 0);
     });
   }
 
