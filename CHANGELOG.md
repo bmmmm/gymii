@@ -5,6 +5,22 @@ the `APP_VERSION` it went out as where it had one (Settings shows the
 installed build). Moved verbatim out of TODO.md on 2026-10-23, which now
 holds open work only.
 
+## 2026-12-17m
+
+Shipped 2026-12-17 (`2026-12-17m`): **the next-machine offers follow where
+you are.** The log screen used to offer ways around the plan from the
+first second at a machine — "Busy? #5 is nearby", "Closer: #7 — half the
+walk" — and, in a free workout, a "Try next" guessed from open muscles and
+nearness when there was no history to go by. Now:
+
+- **Sets still open here: the plan's Next and nothing else.** "Busy?",
+  "Closer:" and "Try next" appear once the work at the machine on screen
+  is done — that is when the question "where to?" comes up.
+- **"Try next" only from your own history.** It names the machine you
+  walked to from here in at least two earlier workouts; without such a
+  habit there is no suggestion and "Workout overview →" stands in its
+  place. The muscle/nearness guess is gone.
+
 ## 2026-12-17l
 
 Shipped 2026-12-17 (`2026-12-17l`): **the Train hub fills a desktop

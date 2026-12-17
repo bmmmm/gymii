@@ -1454,6 +1454,11 @@ The ✏️ action hands the machine to the Gym's full
 editor (`focusMachine` + `#gym`) — machines stay editable
 mid-workout, no Settings detour, and the Gym's back link returns to
 the running workout.
+WHERE YOU ARE IN THE SETS decides what the Next row offers (`stopDone`
+= `slotDone` of the slot on screen, 2026-12-17): with sets still open here
+the question is not where to walk, so the row is the plan's quiet Next and
+nothing else — "Busy?", "Closer:" and "Try next" all wait until the work
+at this machine is done (user: the suggestions read as noise mid-sets).
 `nearbyAlternative()` renders a "Busy? #N … is nearby" button under the
 next-row: the closest OTHER open machine by the WALK (stats.js
 `walksCached`, one flood for every machine of the layout, around walls
@@ -1474,21 +1479,22 @@ nothing and has no link (own data). Meters are out on purpose (no `layout.meta.s
 saving is relative.
 THE SUGGESTION: when `nextOpenSlot` finds nothing, `suggestNext(active,
 layout, machine, { workouts, earlier })` (exported for the tests) names
-what to try next — candidates are the layout's machines not trained
-today (no set in this workout, none in a workout finished today via
-`finishedToday()`, not the current machine); the history's usual
-successor wins (stats.js `transitionCounts(workouts, layout)` from this
-machine, the highest count), else the candidate with the most OPEN
-primary muscles (`trainedMuscles`; a machine without tags counts as one,
-the 🎲 rule — so with every muscle hit it still names the nearest
-untrained machine); ties by the shorter walk (`walksCached`; straight
-lines between centres when `walkableGrid(layout)` is false; no way there
-sorts last), then by `num`; null with nothing left, and the log screen
-shows "Workout overview →" as before. It renders on the SAME
+what to try next — from YOUR OWN HISTORY or not at all. Candidates are the
+layout's machines not trained today (no set in this workout, none in a
+workout finished today via `finishedToday()`, not the current machine);
+the one you usually walk to from here wins (stats.js
+`transitionCounts(workouts, layout)` from this machine, the highest
+count, and at least `USUAL_MIN` = 2 workouts — once is not a habit); ties
+by the shorter walk (`walksCached`; straight lines between centres when
+`walkableGrid(layout)` is false; no way there sorts last), then by `num`.
+Without such a habit it is null and the log screen shows "Workout
+overview →": the fallback that stood here until 2026-12-17 (most open
+primary muscles, then nearness) read as advice and was a guess (user:
+"without data, leave it out"); exploring is 🎲's job on the picker. It renders on the SAME
 `#next-machine` button as "Try next: #N Label →" with `data-suggested="1"`
 — no "Busy?" row, no "Closer:" hint (both describe a plan's next stop),
-the 📍 stays — and takes the primary role when the slot on screen is
-done, like a plan's Next; its tap pushes `{machineId, exercise: null,
+the 📍 stays — and, shown only once the slot on screen is done, takes
+the primary role like a plan's Next; its tap pushes `{machineId, exercise: null,
 free: true}` when the machine has no slot yet and goes through
 `switchMachine`. The rest overlay's `nextUpLabel` says "try #N Label",
 so a resting user can tell a suggestion from a plan.

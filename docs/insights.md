@@ -88,8 +88,9 @@ names "Full body" (1.5).
 ## Not a hint row: the "Closer:" line (recommender)
 
 `closerStop()` in stats.js is NOT an `insights()` row (no kind, score or
-source key): train.js `renderLog` asks it directly and renders one line
-under the Next row, own data, no link. Among the open stops of the workout
+source key): train.js `renderLog` asks it directly — only once the sets at
+the machine on screen are done — and renders one line under the Next row,
+own data, no link. Among the open stops of the workout
 (one per machine, live, not done, not "usually busy" at this hour — rule 7's
 window — and not marked busy in this workout) it scores each by its WALK
 (stats.js `walksFrom`: one Dijkstra flood over the floor's whole grid points
