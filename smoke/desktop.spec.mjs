@@ -69,6 +69,55 @@ test('the Train hub fills a desktop window and stays tiles-only below it', async
   await expect(desk, 'a plan starts straight from the hub').toHaveCount(0);
 });
 
+test('a workout on a desktop: the exercises beside the form, and the keys work', async ({ page }) => {
+  await page.setViewportSize(DESK);
+  await seedDemoGym(page);
+  await page.goto('/#train');
+  await page.locator('.hub-desk .plan-start').first().click();
+  const form = await box(page, '.next-set');
+  const side = await box(page, '.log-side');
+  expect(side.x, 'the exercises sit right of the form').toBeGreaterThanOrEqual(form.x + form.width);
+  await expect(page.locator('.log-side .plan-row.here'), 'the block being logged is marked').toHaveCount(1);
+  expect(await page.evaluate(findOverflow)).toBeNull();
+
+  // ↑ is the field's own +, Enter logs the set, Escape closes and goes back
+  const weight = page.locator('#set-weight');
+  await weight.focus();
+  const before = Number(await weight.getAttribute('placeholder').then((p) => p.replace(/[()]/g, '')));
+  await page.keyboard.press('ArrowUp');
+  expect(Number(await weight.inputValue())).toBeGreaterThan(before);
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#sets-list .set-row')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.overlay'), 'Escape closes the rest overlay').toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#view h1'), 'and then goes back').toHaveText('Workout');
+
+  // a row of the side column opens that exercise
+  await page.locator('.plan-row').nth(1).click();
+  await expect(page.locator('.log-side .plan-row.here')).toHaveAttribute('data-i', '1');
+
+  await page.setViewportSize(BELOW);
+  await expect(page.locator('.log-side'), 'a phone keeps the form alone').toBeHidden();
+});
+
+test('the rail carries the Gym, the phone tabbar does not', async ({ page }) => {
+  await page.setViewportSize(DESK);
+  await seedDemoGym(page);
+  const gym = page.locator('#tabbar a[data-tab="gym"]');
+  await gym.click();
+  await expect(page).toHaveURL(/#gym$/);
+  await expect(gym).toHaveAttribute('aria-current', 'page');
+  // a narrow screen keeps the wide column's left edge
+  const wide = await box(page, '#view h1');
+  await page.goto('/#train');
+  await page.locator('#hub-plans').click();
+  const narrow = await box(page, '#view h1');
+  expect(Math.abs(narrow.x - wide.x), 'one left edge for every screen').toBeLessThanOrEqual(1);
+  await page.setViewportSize(BELOW);
+  await expect(gym).toBeHidden();
+});
+
 test('the floor plan editor keeps the rail and puts the item card beside the plan', async ({ page }) => {
   await page.setViewportSize(DESK);
   await seedDemoGym(page);
