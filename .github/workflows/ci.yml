@@ -184,7 +184,7 @@ jobs:
       cancel-in-progress: true
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url || steps.redeploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # `path: app` uploads that directory with no exclude list. An install
@@ -201,5 +201,18 @@ jobs:
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: app
+      # deploy-pages lists the run's artifacts 0.3s after the upload above
+      # finalized it, and GitHub's listing is not always that fast: "Found 0
+      # artifact(s)", five red deploys on 2026-12-17 with every gate green.
+      # So a first attempt may fail, and ONE second attempt follows after a
+      # pause — nothing was deployed in between, the failure comes before a
+      # deployment exists. A second failure is a real one and stays red.
       - id: deployment
+        continue-on-error: true
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+      - name: Give the artifact listing time to catch up
+        if: steps.deployment.outcome == 'failure'
+        run: sleep 30
+      - id: redeploy
+        if: steps.deployment.outcome == 'failure'
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
