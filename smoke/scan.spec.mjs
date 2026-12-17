@@ -49,19 +49,72 @@ async function fakeCamera(page, text) {
 const cameraState = (page) => page.evaluate(() => (window.__streams ?? [])
   .map((s) => s.getTracks().every((tr) => tr.readyState === 'ended')));
 
-test('a pairing QR fills the field and stops the camera — it never pairs by itself', async ({ page }) => {
+// A sync server that knows nothing yet, standing in for gymii-sync: the
+// pull finds no blob (404), the push lands as revision 1. CORS included —
+// the app talks to it cross-origin, preflight first.
+async function fakeServer(page) {
+  const pushed = [];
+  const cors = {
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Headers': 'Authorization, If-Match, If-None-Match, Content-Type',
+    'Access-Control-Allow-Methods': 'GET, PUT, POST, DELETE, OPTIONS',
+    'Access-Control-Expose-Headers': 'ETag',
+  };
+  await page.route('https://sync.example.org/**', async (route) => {
+    const req = route.request();
+    const method = req.method();
+    if (method === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    if (method === 'PUT') {
+      pushed.push(new URL(req.url()).pathname);
+      return route.fulfill({
+        status: 200,
+        headers: { ...cors, ETag: '"1"', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ gymId: 'g_1', revision: 1, updatedAt: '2026-12-17T12:00:00Z' }),
+      });
+    }
+    if (req.url().includes('/v1/gyms/')) return route.fulfill({ status: 404, headers: cors, body: '{}' });
+    return route.fulfill({ status: 200, headers: { ...cors, 'Content-Type': 'application/json' }, body: '[]' });
+  });
+  return pushed;
+}
+
+// a device's own code ("Show sync code"): no invite, so pairing is the sync
+const OWN_CODE = `gymii-sync:v1:${Buffer.from(JSON.stringify({
+  server: 'https://sync.example.org', token: 'tok_smoke', pass: 'amber-violet-orbit', gymId: 'g_1',
+})).toString('base64url')}`;
+
+test('a pairing QR scanned in the app pairs at once and stops the camera', async ({ page }) => {
   const { consoleErrors } = watchForFailures(page);
+  const pushed = await fakeServer(page);
   await page.goto('/#settings');
+  await fakeCamera(page, `https://bmmmm.github.io/gymii/#pair=${encodeURIComponent(OWN_CODE)}`);
+  await page.locator('#sync-scan').click();
+  // paired: the card has turned into the configured one, no Pair tap needed
+  await expect(page.locator('#sync-now')).toBeVisible();
+  await expect(page.locator('#sync-msg')).toContainText('Paired.');
+  await expect(page.locator('#sync-enable')).toHaveCount(0);
+  expect(pushed, 'the empty gym went to the server once').toEqual(['/v1/gyms/g_1']);
+  expect(await cameraState(page), 'one stream, stopped').toEqual([true]);
+  // the pull's 404 ("never pushed") is the protocol, the browser logs it anyway
+  expect(consoleErrors.filter((e) => !e.includes('status of 404'))).toEqual([]);
+});
+
+test('a scan into a gym that holds records asks first — merge leads', async ({ page }) => {
+  const pushed = await fakeServer(page);
+  await page.goto('/#settings');
+  await page.evaluate(async () => {
+    const store = await import('/js/store.js');
+    store.saveWorkouts([{ id: 'w_smoke', date: '2026-12-01', startedAt: Date.parse('2026-12-01T10:00:00Z'), entries: [] }]);
+  });
+  await page.reload();
   await fakeCamera(page, LINK);
   await page.locator('#sync-scan').click();
+  await expect(page.locator('#sync-pair-choice')).toBeVisible();
+  await expect(page.locator('#sync-pair-server')).toContainText('sync.example.org');
   await expect(page.locator('#sync-code')).toHaveValue(CODE);
-  await expect(page.locator('#sync-msg')).toContainText('tap Pair');
-  await expect(page.locator('#sync-scanner')).toBeHidden();
-  await expect(page.locator('#sync-scan')).toBeVisible();
-  expect(await cameraState(page), 'one stream, stopped').toEqual([true]);
-  // still unpaired: the card offers "Turn on sync" exactly as before
+  expect(pushed, 'nothing sent before the choice').toEqual([]);
   await expect(page.locator('#sync-enable')).toBeVisible();
-  expect(consoleErrors).toEqual([]);
+  expect(await cameraState(page), 'one stream, stopped').toEqual([true]);
 });
 
 test('another QR keeps it looking; Cancel turns the camera off', async ({ page }) => {
