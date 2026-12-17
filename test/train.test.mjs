@@ -334,8 +334,20 @@ store.saveActive({
 });
 byId.clear();
 renderTrain(root);
+// where to go next is asked once the work HERE is done — mid-sets the
+// screen names the plan's next stop and nothing else
+assert.ok(root.innerHTML.includes('Next: #') && !root.innerHTML.includes('Busy?'),
+  'sets still open: Next alone, no escape hatch yet');
+{
+  const a = store.getActive();
+  a.entries = [{ machineId: 'm1', num: 1, label: 'Chest press', settings: {},
+    sets: [1, 2, 3].map(() => ({ reps: 8, weight: 10 })) }];
+  store.saveActive(a);
+}
+byId.clear();
+renderTrain(root);
 assert.ok(root.innerHTML.includes('Busy? #5') && root.innerHTML.includes('is nearby'),
-  'log screen renders the nearby alternative');
+  'log screen renders the nearby alternative once the goal here is met');
 
 store.saveActive({
   v: 2, id: 'w-nearby-none', startedAt: 1755000000000,
@@ -1034,7 +1046,8 @@ byId.clear();
 const visitGym = store.newLayout('Visit gym');
 visitGym.machines.push(
   { id: 'va', num: 1, label: 'Chest press', x: 0, y: 0, w: 4, h: 3, settingsFields: [] },
-  { id: 'vb', num: 2, label: 'Lat pulldown', x: 10, y: 0, w: 4, h: 3, settingsFields: [] },
+  // one set is #2's goal: "Busy?" is offered once the work at a stop is done
+  { id: 'vb', num: 2, label: 'Lat pulldown', x: 10, y: 0, w: 4, h: 3, settingsFields: [], targetSets: 1 },
   { id: 'vc', num: 3, label: 'Leg press', x: 40, y: 0, w: 4, h: 3, settingsFields: [] },
   { id: 'vd', num: 4, label: 'Pec deck', x: 10, y: 6, w: 4, h: 3, settingsFields: [] },
 );
@@ -1057,7 +1070,11 @@ try {
   byId.get('#log-set').listeners.click();
   clock = t0 + 90000;
   byId.get('#next-machine').listeners.click(); // → #2, the plan's next
-  // #3 is next now; the "Busy?" button offers #4, which stands closer
+  // #3 is next now; the "Busy?" button offers #4, which stands closer —
+  // once #2's set is in
+  assert.ok(!root.innerHTML.includes('Busy?'), 'nothing logged at #2 yet: no escape hatch');
+  clock = t0 + 100000;
+  byId.get('#log-set').listeners.click();
   assert.ok(root.innerHTML.includes('Busy? #4'), 'the busy escape hatch is on offer');
   clock = t0 + 120000;
   byId.get('#nearby-machine').listeners.click();
@@ -2187,7 +2204,7 @@ const withPicker = (fn) => {
   renderTrain(root);
   assert.ok(root.innerHTML.includes('3 × 10 @ 80 kg'), 'the first twin\'s target leads');
   assert.ok(/Next: #15\s+Calf raise/.test(root.innerHTML), 'the other twin is no "Next": it is this screen later');
-  assert.ok(root.innerHTML.includes('Busy? #16'), 'and the busy escape hatch stays on offer');
+  assert.ok(!root.innerHTML.includes('Busy?'), 'no escape hatch while this block\'s sets are open');
   for (let k = 0; k < 2; k++) logSet('80', '10');
   byId.clear();
   renderTrain(root);
@@ -2475,13 +2492,20 @@ const withPicker = (fn) => {
   store.saveLayout(g);
   store.saveWorkouts([]);
   const at = (plan, extra = {}) => {
+    // the chest press is DONE (its three sets): only then does the screen
+    // offer a way around Next — mid-sets the question is not where to go
     store.saveActive({ v: 2, id: 'w-closer', startedAt: Date.now(), plan, currentMachineId: 'k1', currentExercise: null,
-      entries: [], ...extra });
+      ...extra, entries: [...(extra.mid ? [] : [three('k1')]), ...(extra.entries || [])] });
     byId.clear();
     renderTrain(root);
     return root.innerHTML;
   };
+  const three = (id) => ({ machineId: id, num: 1, label: 'Chest press', settings: {},
+    sets: [{ reps: 10, weight: 40 }, { reps: 10, weight: 40 }, { reps: 10, weight: 40 }] });
   const slots = (...ids) => ids.map((machineId) => ({ machineId, exercise: null }));
+  const mid = at(slots('k1', 'k2', 'k3', 'k4'), { mid: true });
+  assert.ok(/Next: #2\s+Far rower/.test(mid) && !mid.includes('Busy?') && !mid.includes('Closer:'),
+    'sets still open here: Next alone, neither "Busy?" nor "Closer:"');
   const h = at(slots('k1', 'k2', 'k3', 'k4'));
   assert.ok(/Next: #2\s+Far rower/.test(h), 'Next stays the plan\'s next');
   assert.ok(h.includes('Busy? #3'), '"Busy?" offers the nearest open machine — the pec deck, 8 away');
@@ -2525,7 +2549,9 @@ const withPicker = (fn) => {
   g.shapes.push({ id: 'wall', kind: 'line', x: 8.5, y: 0, w: 0, h: 10 });
   store.saveLayout(g);
   store.saveWorkouts([]);
-  const active = { v: 2, id: 'w-wall', startedAt: Date.now(), currentMachineId: 'w1', currentExercise: null, entries: [],
+  const active = { v: 2, id: 'w-wall', startedAt: Date.now(), currentMachineId: 'w1', currentExercise: null,
+    entries: [{ machineId: 'w1', num: 1, label: 'Chest press', settings: {},
+      sets: [{ reps: 10, weight: 40 }, { reps: 10, weight: 40 }, { reps: 10, weight: 40 }] }],
     plan: [{ machineId: 'w1', exercise: null }, { machineId: 'w2', exercise: null }, { machineId: 'w3', exercise: null },
       { machineId: 'w4', exercise: 'Biceps curls' }] };
   const alt = nearbyAlternative(active, store.getLayout(), store.getLayout().machines[0], 'w2');
@@ -2947,9 +2973,10 @@ const withPicker = (fn) => {
 // The ask (2026-10-21): Next named whatever machine was opened last. A slot
 // grown by opening a machine carries `free: true`; with no set it is where
 // you merely stood (nextOpenSlot skips it, the overview still lists it).
-// With nothing open, suggestNext proposes a machine not trained today: the
-// history's successor, else the most open primary muscles, ties by the walk
-// then the number — on the same Next button, "Try next: #N Label →".
+// With nothing open and the work here done, suggestNext proposes the machine
+// your own history walks to from here (at least twice), ties by the walk
+// then the number — on the same Next button, "Try next: #N Label →". No
+// such habit: no suggestion at all, "Workout overview →" stands there.
 {
   const before = store.getLayout();
   const g = store.newLayout('Free gym');
@@ -2976,12 +3003,26 @@ const withPicker = (fn) => {
     return root.innerHTML;
   };
 
-  // the ask's scenario: A (3 sets) · B (opened, 0 sets) · C on screen
-  let html = show({ id: 'w-free', plan: [free('fa'), free('fb'), free('fc')], currentMachineId: 'fc',
-    entries: [entryAt('fa')] });
+  const t0 = Date.now() - 86400000 * 3;
+  const habit = (k, to = 'fe') => ({
+    id: `h${k}${to}`, startedAt: t0 + k * 1000, finishedAt: t0 + k * 1000 + 600000,
+    entries: [entryAt('fc', [set(t0 + k * 1000 + 1)]), entryAt(to, [set(t0 + k * 1000 + 2)])],
+  });
+  // the ask's scenario: A (3 sets) · B (opened, 0 sets) · C on screen, done
+  const scene = { id: 'w-free', plan: [free('fa'), free('fb'), free('fc')], currentMachineId: 'fc' };
+  let html = show({ ...scene, entries: [entryAt('fa'), entryAt('fc')] });
   assert.ok(!/Next: #2/.test(html), 'B, merely opened, is not "Next"');
-  assert.ok(/id="next-machine" class="btn btn-next btn-big" data-suggested="1">Try next: #4\s+Leg curl\b/.test(html),
-    'no history: the machine with the most open primary muscles is suggested, on the Next button');
+  assert.ok(!html.includes('Try next') && !html.includes('id="next-machine"')
+    && html.includes('class="btn btn-next btn-big">Workout overview →'),
+  'no history: no guess — the overview button stands where Next would');
+  store.saveWorkouts([habit(1, 'fd')]);
+  assert.ok(!show({ ...scene, entries: [entryAt('fa'), entryAt('fc')] }).includes('Try next'), 'walked once: not a habit yet');
+  store.saveWorkouts([habit(1, 'fd'), habit(2, 'fd')]);
+  html = show({ ...scene, entries: [entryAt('fa'), entryAt('fc', [set()])] });
+  assert.ok(!html.includes('Try next'), 'a habit, but sets still open at C: nothing to walk to yet');
+  html = show({ ...scene, entries: [entryAt('fa'), entryAt('fc')] });
+  assert.ok(/id="next-machine" class="btn btn-primary btn-big" data-suggested="1">Try next: #4\s+Leg curl\b/.test(html),
+    'walked twice and C done: your usual next is suggested, on the Next button');
   assert.ok(!html.includes('Busy?') && !html.includes('Closer:'), 'no "Busy?" row and no "Closer:" hint under a suggestion');
   assert.ok(html.includes('id="locate-next"'), 'the 📍 still answers "where is it?"');
   assert.ok(html.includes('id="change-machine" class="btn">Change machine / overview'), 'the overview stays one tap away');
@@ -3011,29 +3052,23 @@ const withPicker = (fn) => {
   assert.ok(!html.includes('id="next-machine"') && html.includes('class="btn btn-next btn-big">Workout overview →'),
     'nothing left to try: "Workout overview →" as before');
 
-  // suggestNext itself: candidates, the history's successor, the fallbacks, the tie-breaks
+  // suggestNext itself: the history's successor or nothing, the tie-break
+  store.saveWorkouts([]);
   const active = { plan: [free('fa'), free('fc')], currentMachineId: 'fc', entries: [entryAt('fa')] };
-  assert.equal(suggestNext(active, layout, at('fc'), {}).id, 'fd', 'most open primary muscles (Hamstrings + Glutes)');
-  assert.equal(suggestNext(active, layout, at('fc'), { earlier: [entryAt('fd')] }).id, 'fb',
-    'trained in a workout finished today is trained: Lats (1 open, 6 away) beats the pec deck (1 open, far)');
-  assert.equal(suggestNext(active, layout, at('fc'), { earlier: [entryAt('fd'), entryAt('fb')] }).id, 'ff',
-    'an untagged machine counts as one open muscle and wins the tie by the shorter walk');
-  const t0 = Date.now() - 86400000 * 3;
-  const habit = (k) => ({
-    id: `h${k}`, startedAt: t0 + k * 1000, finishedAt: t0 + k * 1000 + 600000,
-    entries: [entryAt('fc', [set(t0 + k * 1000 + 1)]), entryAt('fe', [set(t0 + k * 1000 + 2)])],
-  });
+  assert.equal(suggestNext(active, layout, at('fc'), {}), null, 'no history: null, never a guess from muscles or nearness');
   const workouts = [habit(1), habit(2)];
-  assert.equal(suggestNext(active, layout, at('fc'), { workouts }).id, 'fe',
-    'with history the usual successor wins over the open muscles and the walk');
-  assert.equal(suggestNext(active, layout, at('fc'), { workouts, earlier: [entryAt('fe')] }).id, 'fd',
-    'but only while it is still open today');
-  assert.equal(suggestNext({ ...active, entries: ['fa', 'fb', 'fd', 'fe', 'ff'].map((id) => entryAt(id)) }, layout, at('fc'), {}), null,
-    'nothing untrained: null');
-  assert.equal(suggestNext(active, { ...layout, grid: { w: -40, h: 30 } }, at('fc'), {}).id, 'fd',
+  assert.equal(suggestNext(active, layout, at('fc'), { workouts: [habit(1)] }), null, 'one workout is not a habit');
+  assert.equal(suggestNext(active, layout, at('fc'), { workouts }).id, 'fe', 'walked twice: the usual successor, however far');
+  assert.equal(suggestNext(active, layout, at('fc'), { workouts, earlier: [entryAt('fe')] }), null,
+    'but only while it is still open today — trained in a workout finished today is trained');
+  assert.equal(suggestNext(active, layout, at('fc'), { workouts: [...workouts, habit(3, 'fd'), habit(4, 'fd')] }).id, 'fd',
+    'two habits of equal weight: the shorter walk');
+  assert.equal(suggestNext({ ...active, entries: ['fa', 'fb', 'fd', 'fe', 'ff'].map((id) => entryAt(id)) }, layout, at('fc'), { workouts }),
+    null, 'nothing untrained: null');
+  assert.equal(suggestNext(active, { ...layout, grid: { w: -40, h: 30 } }, at('fc'), { workouts }).id, 'fe',
     'a grid that is no floor: straight lines, never a crash');
   store.saveWorkouts(workouts);
-  html = show({ id: 'w-hist', plan: [free('fa'), free('fc')], currentMachineId: 'fc', entries: [entryAt('fa')] });
+  html = show({ id: 'w-hist', plan: [free('fa'), free('fc')], currentMachineId: 'fc', entries: [entryAt('fa'), entryAt('fc')] });
   assert.ok(/Try next: #5\s+Pec deck\b/.test(html), 'the screen reads the history too');
   store.saveWorkouts([]);
 

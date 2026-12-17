@@ -785,7 +785,7 @@ function renderOnboarding(root, message) {
 
 // Muscles of every machine with ≥1 set in these entries, read live from
 // the layout (entries don't snapshot muscles; deleted machines contribute
-// none). The 🎲 pick and suggestNext's open-muscle fallback share it (the
+// none). The 🎲 pick reads it (the
 // overview's "Muscles today" rows count sets per muscle instead,
 // muscleProgress).
 function trainedMuscles(active, layout, earlier = []) {
@@ -1654,19 +1654,20 @@ export function nearbyAlternative(active, layout, machine, excludeMachineId = nu
 }
 
 // What to try next when the plan has nothing open — a free workout's
-// "Next" (user ask 2026-10-21: it named whatever machine was opened last).
-// Candidates: machines of the layout not trained today — no set in this
-// workout, none in a workout finished today (`earlier`, finishedToday()),
-// not the current machine. The one your history usually walks to from
-// here wins (stats.js transitionCounts, counted once per workout; the
-// highest count); else the one with the most OPEN primary muscles
-// (trainedMuscles — a machine without tags counts as one, the 🎲 rule).
-// Ties go to the shorter walk (walksCached, around walls and machines;
-// straight lines between centres without a floor to walk — walkableGrid;
-// no way there sorts last), then the lower number. null with nothing left
-// to try — the log screen shows "Workout overview →" then, as before. A
-// SUGGESTION, never a plan slot: the tap that takes it grows a `free`
+// "Next". Only what your own history says: of the machines not trained
+// today (no set in this workout, none in a workout finished today —
+// `earlier`, finishedToday() — and not the current one), the one you
+// usually walk to from here (stats.js transitionCounts, counted once per
+// workout; the highest count, at least USUAL_MIN workouts). Ties go to the
+// shorter walk (walksCached, around walls and machines; straight lines
+// between centres without a floor to walk — walkableGrid; no way there
+// sorts last), then the lower number. With no such habit it is null and
+// the log screen shows "Workout overview →": a guess from open muscles and
+// nearness stood here until 2026-12-17 and read as advice it was not (user:
+// "without data, leave it out" — 🎲 on the picker is the place to explore).
+// A SUGGESTION, never a plan slot: the tap that takes it grows a `free`
 // slot. Exported for the logic tests.
+const USUAL_MIN = 2; // workouts that walked this way before it counts as a habit
 export function suggestNext(active, layout, machine, { workouts = [], earlier = [] } = {}) {
   const trainedIds = new Set([...(active?.entries ?? []), ...earlier]
     .filter((e) => e.sets.length).map((e) => e.machineId));
@@ -1683,10 +1684,7 @@ export function suggestNext(active, layout, machine, { workouts = [], earlier = 
   };
   const counts = transitionCounts(workouts, layout);
   const follows = (m) => counts.get(`${machine.id}>${m.id}`)?.n ?? 0;
-  if (candidates.some((m) => follows(m) > 0)) return best(follows);
-  const trained = trainedMuscles(active, layout, earlier);
-  const open = (m) => ((m.muscles ?? []).length ? m.muscles.filter((mu) => !trained.has(mu)).length : 1);
-  return best(open);
+  return candidates.some((m) => follows(m) >= USUAL_MIN) ? best(follows) : null;
 }
 
 // The plan target that applies at this logging position, if any.
@@ -1908,8 +1906,13 @@ function renderLog(root, layout, active, reveal = null, message = '') {
     `✓ Log set${setGoal && !targetDone ? ` ${setPos}/${setGoal}` : ''} — ${setLabel(d)}`;
   const nextSlot = nextOpenSlot(active, layout, s, machine.id, exercise, grip);
   // The plan has nothing open: a SUGGESTION instead (suggestNext) — what to
-  // try next, on the same Next button, never a plan slot until it is taken
-  const suggested = nextSlot ? null
+  // try next, on the same Next button, never a plan slot until it is taken.
+  // Where to go next is a question for the moment the work HERE is done
+  // (slotDone — the goal met, or one set where there is no goal). Until
+  // then the screen names the plan's next stop and nothing else: no
+  // suggestion, no "Busy?", no "Closer:" (user ask 2026-12-17).
+  const stopDone = !!currentSlot && slotDone(active, currentSlot, layout, s);
+  const suggested = nextSlot || !stopDone ? null
     : suggestNext(active, layout, machine, { workouts, earlier: finishedToday(Date.now(), workouts) });
   const nextMachine = nextSlot?.machineId
     ? layout.machines.find((m) => m.id === nextSlot.machineId) : suggested;
@@ -1920,13 +1923,13 @@ function renderLog(root, layout, active, reveal = null, message = '') {
   // and never when the next stop is THIS machine: "busy" would be a lie,
   // and it would land in the record as busy: <this machine>. Nor under a
   // suggestion: "Busy?" and "Closer:" describe a plan's next stop.
-  const nearby = nextMachine && !suggested && nextMachine.id !== machine.id
+  const nearby = stopDone && nextMachine && !suggested && nextMachine.id !== machine.id
     ? nearbyAlternative(active, layout, machine, nextMachine.id, s) : null;
   // A closer open stop than "Next" (stats.js closerStop, wall-aware): one
   // line under the Next row, never instead of it. Busy-now machines (rule 7
   // at this weekday and hour) are left out; a muscle of THIS machine costs
   // a little extra (recovery).
-  const closer = nextMachine && !suggested && nextMachine.id !== machine.id ? (() => {
+  const closer = stopDone && nextMachine && !suggested && nextMachine.id !== machine.id ? (() => {
     const seen = new Set();
     const candidates = active.plan.flatMap((slot) => {
       if (!slot.machineId || seen.has(slot.machineId) || !slotLive(layout, slot) || slotDone(active, slot, layout, s)

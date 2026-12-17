@@ -564,15 +564,17 @@ renderTrain(fresh());
 inert(root.innerHTML, 'log screen, next machine');
 assert.ok(root.innerHTML.includes('Next: #1&quot;'), 'log screen: next machine num escaped');
 assert.ok(root.innerHTML.includes('↩ #1&quot;'), 'log screen: quick switch num escaped');
-// m3 is next, m1 the open slot nearby
+// m3 is next, m1 the open slot nearby — offered once m2's own work is done
 store.saveActive({
   ...store.getActive(),
-  plan: [{ machineId: 'm2', exercise: null }, { machineId: 'm3', exercise: null }, ...timed.plan],
+  plan: [{ machineId: 'm2', exercise: null, target: { sets: 1 } }, { machineId: 'm3', exercise: null },
+    ...timed.plan.filter((slot) => slot.machineId !== 'm2')],
+  entries: store.getActive().entries.map((e) => (e.machineId === 'm2' ? { ...e, sets: [{ reps: 10, weight: 40 }] } : e)),
 });
 renderTrain(fresh());
 inert(root.innerHTML, 'log screen, nearby machine');
 assert.ok(root.innerHTML.includes('Busy? #1&quot;'), 'log screen: nearby num escaped');
-store.saveActive({ ...store.getActive(), plan: timed.plan });
+store.saveActive({ ...store.getActive(), plan: timed.plan, entries: timed.entries });
 
 store.saveActive({ ...store.getActive(), currentMachineId: null });
 renderTrain(fresh());

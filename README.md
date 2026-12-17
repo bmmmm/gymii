@@ -97,10 +97,10 @@ Settings → Help whenever you want it again.
   it for the machine or the exercise.
 - 🧭 **A real "Next", plan or no plan** — a machine you only opened is not
   a commitment: with nothing left in the plan, gymii suggests what to try
-  next ("Try next: #4 Leg curl →") — where your past workouts usually went
-  from here, else the machine with the most muscles still open today, the
-  nearer one on a tie. It's a suggestion: one tap takes it, the overview is
-  always one tap away.
+  next ("Try next: #4 Leg curl →") — where your own past workouts usually
+  went from here. No such habit yet, no guess: the overview is one tap
+  away. And while sets are still open at your machine, the screen offers
+  nothing but the plan's Next.
 - 📈 **History** — opens on a weekly dashboard: this week's workouts, sets,
   volume and time against last week, twelve weeks of bars to tap, a
   progress chart per machine you can drag along,
