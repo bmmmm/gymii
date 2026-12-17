@@ -1829,6 +1829,17 @@ function resolveEntry(machine, active, layout, s, workouts) {
 // form, or the Next button once that set met the goal. On a short phone the
 // form alone left the primary action under the tabbar.
 const LEAD = Symbol('lead');
+
+// The log screen's two folds — "Machine settings" and the rest / sets-planned
+// pair ("tune"). Both hold what is set once and then left alone, so each is
+// ONE line until asked for. A fold you opened or closed yourself stays that
+// way for this machine across re-renders (every logged set rebuilds the
+// screen); untouched, it takes the render's default — settings open while a
+// field is still empty, tune closed. Device-session state, never stored.
+const foldChoice = new Map();
+const foldIsOpen = (fold, machineId, fallback) => foldChoice.get(`${fold}:${machineId}`) ?? fallback;
+const tuneSummary = (rest, goal) =>
+  `${rest ? `Rest ${rest} s` : 'No rest'}${goal ? ` · ${goal} ${goal === 1 ? 'set' : 'sets'} planned` : ''}`;
 const revealLead = (root) => keepInView(root,
   root.querySelector('#next-machine.btn-primary, #next-unbound.btn-primary') ? '#next-machine, #next-unbound' : '.next-set');
 
@@ -1939,6 +1950,11 @@ function renderLog(root, layout, active, reveal = null, message = '') {
   // then the screen names the plan's next stop and nothing else: no
   // suggestion, no "Busy?", no "Closer:" (user ask 2026-12-17).
   const stopDone = !!currentSlot && slotDone(active, currentSlot, layout, s);
+  // "Machine settings" folds to one line once every field has a value
+  // (prefilled from last time): the line names them, a tap opens the fields
+  const settingValues = machine.settingsFields.map((f) => [f, String(entry?.settings?.[f] ?? '').trim()]);
+  const settingsFilled = settingValues.every(([, v]) => v);
+  const settingsSummary = settingValues.filter(([, v]) => v).map(([f, v]) => `${f} ${v}`).join(' · ');
   const suggested = nextSlot || !stopDone ? null
     : suggestNext(active, layout, machine, { workouts, earlier: finishedToday(Date.now(), workouts) });
   const nextMachine = nextSlot?.machineId
@@ -2120,14 +2136,15 @@ function renderLog(root, layout, active, reveal = null, message = '') {
 
     ${pickPending ? '' : `
     ${machine.settingsFields.length ? `
-    <section class="card">
-      <h2>Machine settings</h2>
+    <details class="card log-fold" data-fold="settings"${foldIsOpen('settings', machine.id, !settingsFilled) ? ' open' : ''}>
+      <summary><span class="fold-head"><h2>Machine settings</h2>
+        <span class="fold-sum">${esc(settingsSummary)}</span></span></summary>
       ${machine.settingsFields.map((f) => `
         <label class="field"><span>${esc(f)}</span>
           <input type="text" class="m-setting" data-field="${esc(f)}"
             value="${esc(entry.settings[f] ?? '')}">
         </label>`).join('')}
-    </section>` : ''}
+    </details>` : ''}
 
     <section class="card">
       <h2>Sets</h2>
@@ -2150,6 +2167,10 @@ function renderLog(root, layout, active, reveal = null, message = '') {
       : `
         ${stepperField(type === 'assisted' ? 'Assist' : 'Weight', 'set-weight', { step: s.weightStep, min: 0, value: def.weight, kind: 'decimal' })}
         ${stepperField('Reps', 'set-reps', { step: 1, min: 1, value: def.reps, mode: 'numeric' })}`}
+        ${cardio ? '' : `
+        <details class="log-fold" data-fold="tune"${foldIsOpen('tune', machine.id, false) ? ' open' : ''}>
+          <summary><span id="tune-sum">${esc(tuneSummary(restSeconds, setGoal))}</span></summary>
+          <div class="fold-body">
         ${stepperField('Rest (s)', 'set-rest', { step: 15, min: 0, value: restSeconds, mode: 'numeric' })}
         <button type="button" id="rest-keep" class="linkish rest-keep"${restSeconds === machineRest()
     ? ' hidden' : ''}>Keep ${esc(restSeconds)} s for #${esc(machine.num)}</button>
@@ -2157,6 +2178,8 @@ function renderLog(root, layout, active, reveal = null, message = '') {
         ${stepperField('Sets planned', 'set-goal', { step: 1, min: 1, value: setGoal, mode: 'numeric' })}
         <button type="button" id="sets-keep" class="linkish sets-keep"${setGoal === setGoalFor(machine, exercise, s)
     ? ' hidden' : ''}>${esc(keepSetsLabel(setGoal))}</button>` : ''}
+          </div>
+        </details>`}
         ${restRemaining ? `<div class="rest-inline" id="rest-inline">Rest
           <span class="cd" id="rest-cd">${fmtDuration(restRemaining)}</span>
           <button type="button" id="rest-plus" class="chip">+15s</button>
@@ -2258,6 +2281,9 @@ function renderLog(root, layout, active, reveal = null, message = '') {
 
   // Everything below the exercise picker only exists once an entry is
   // resolved — hence the optional chaining on the pick-pending screen.
+  root.querySelectorAll('details[data-fold]').forEach((d) => {
+    d.addEventListener('toggle', () => foldChoice.set(`${d.dataset.fold}:${machine.id}`, d.open));
+  });
   root.querySelectorAll('.m-setting').forEach((inp) => {
     inp.addEventListener('change', () => {
       entry.settings[inp.dataset.field] = inp.value.trim();
@@ -2300,7 +2326,8 @@ function renderLog(root, layout, active, reveal = null, message = '') {
     reps: Math.max(1, Math.round(parseFloat(field('#set-reps')))) || def.reps,
   });
   const readRest = () => {
-    const v = Math.round(parseFloat(field('#set-rest')));
+    const el = root.querySelector('#set-rest'); // a cardio form has none
+    const v = el ? Math.round(parseFloat(fieldValue(el))) : NaN;
     return Number.isFinite(v) ? Math.max(0, v) : restSeconds;
   };
 
@@ -2320,6 +2347,8 @@ function renderLog(root, layout, active, reveal = null, message = '') {
     if (v === machineRest()) dropOverride();
     else active.restOverrides = { ...active.restOverrides, [machine.id]: v };
     saveLog(active);
+    const sum = root.querySelector('#tune-sum');
+    if (sum) sum.textContent = tuneSummary(v, setGoal);
     if (restKeep) {
       restKeep.textContent = `Keep ${v} s for #${machine.num}`;
       restKeep.hidden = v === machineRest();
@@ -2360,6 +2389,8 @@ function renderLog(root, layout, active, reveal = null, message = '') {
     refreshGoal();
     const line = root.querySelector('#goal-line');
     if (line) line.textContent = goalLine();
+    const sum = root.querySelector('#tune-sum');
+    if (sum) sum.textContent = tuneSummary(readRest(), setGoal);
     const btn = root.querySelector('#log-set');
     if (btn) btn.textContent = logLabel(cardio ? readCardio() : readStrength());
     // the takeover follows the goal: met → Next leads, open → Log set leads
@@ -2429,7 +2460,9 @@ function renderLog(root, layout, active, reveal = null, message = '') {
     // the thumb, so the next set is one tap and not a scroll away; a set
     // that met the goal hands the lead to Next, and the view follows it
     renderLog(root, layout, active, LEAD);
-    startRest(rest, root, active);
+    // a cardio bout takes no rest screen: nothing follows it that a
+    // countdown would time (and its form has no rest field)
+    if (!cardio) startRest(rest, root, active);
   });
 
   // Through THIS screen's own `active`: the next Log set saves this very

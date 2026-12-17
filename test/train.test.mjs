@@ -3176,4 +3176,39 @@ const withPicker = (fn) => {
   store.saveLayout(before);
 }
 
+// --- the log screen's folds, and no rest screen after a cardio bout ---
+{
+  const before = store.getLayout();
+  const g = store.newLayout('Fold gym');
+  g.machines.push({ id: 'f1', num: 1, label: 'Chest press', x: 0, y: 0, w: 4, h: 3, settingsFields: ['Seat', 'Back'] },
+    { id: 'f2', num: 2, label: 'Rower', x: 10, y: 0, w: 4, h: 3, settingsFields: [], cardio: true });
+  store.saveLayout(g);
+  store.saveWorkouts([]);
+  const show = (currentMachineId, entries = []) => {
+    store.saveActive({ v: 2, id: 'w-fold', startedAt: Date.now(), plan: [{ machineId: currentMachineId, exercise: null }],
+      currentMachineId, currentExercise: null, entries });
+    byId.clear();
+    renderTrain(root);
+    return root.innerHTML;
+  };
+  const entry = (settings) => [{ machineId: 'f1', num: 1, label: 'Chest press', settings, sets: [] }];
+  let html = show('f1');
+  assert.ok(html.includes('<details class="card log-fold" data-fold="settings" open>'), 'a field still empty: the settings stand open');
+  assert.ok(html.includes('<details class="log-fold" data-fold="tune">'), 'rest and sets planned: one closed line');
+  assert.ok(html.includes('<span id="tune-sum">Rest 90 s · 3 sets planned</span>'), 'that names both values');
+  assert.ok(html.includes('id="set-rest"') && html.includes('id="set-goal"'), 'the steppers stay in the form, inside the fold');
+  html = show('f1', entry({ Seat: '4' }));
+  assert.ok(html.includes('data-fold="settings" open>'), 'one of two filled: still open');
+  html = show('f1', entry({ Seat: '4', Back: '2"><b>' }));
+  assert.ok(html.includes('<details class="card log-fold" data-fold="settings">'), 'every field filled: one line');
+  assert.ok(html.includes('<span class="fold-sum">Seat 4 · Back 2&quot;&gt;&lt;b&gt;</span>'), 'that names the values, escaped');
+  html = show('f2');
+  assert.ok(!html.includes('data-fold="tune"') && !html.includes('id="set-rest"'), 'a cardio form has no rest field');
+  byId.get('#log-set').listeners.click();
+  assert.equal(store.getActive().entries[0].sets.length, 1, 'the bout is logged');
+  assert.equal(restLeft(store.getActive()), 0, 'and no rest follows a cardio bout');
+  store.clearActive();
+  store.saveLayout(before);
+}
+
 console.log('train plan construction: all assertions passed');
