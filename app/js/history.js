@@ -158,16 +158,19 @@ const decodeKey = (value) => {
   }
 };
 
-// The overview: a sequence of cards, rendered in this order. Each is
+// The overview: cards rendered in this order, in rows of two. Each is
 // { html(ctx) -> markup, wire(root, ctx) }; a new card is one entry here.
-const overviewCards = () => [weekCard, progressCard, pathCard, muscleCard];
+// A row is a plain block on a phone (the cards simply follow each other)
+// and puts its cards side by side in a desktop window (.cols, style.css).
+const overviewRows = () => [[weekCard, progressCard], [pathCard, muscleCard]];
 
 function renderOverview(root, ctx) {
-  const cards = overviewCards();
+  const rows = overviewRows();
+  const cards = rows.flat();
   root.innerHTML = `
     <h1>History</h1>
     ${nameChipsHtml(ctx.named)}
-    ${cards.map((c) => c.html(ctx)).join('')}`;
+    ${rows.map((row) => `<div class="cols">${row.map((c) => c.html(ctx)).join('')}</div>`).join('')}`;
   wireNameFilter(root);
   cards.forEach((c) => c.wire(root, ctx));
 }

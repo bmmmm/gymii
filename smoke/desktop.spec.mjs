@@ -1,0 +1,61 @@
+import { test, expect } from '@playwright/test';
+import { seedDemoGym, ROUTES, findOverflow, measure } from './fixtures.mjs';
+
+// The desktop window (style.css, "desktop window"): from 960px the tabbar
+// is a rail and a view with `.cols` sets its cards side by side. The
+// project emulates a phone, so each test states its own window.
+const DESK = { width: 1280, height: 800 };
+const BELOW = { width: 900, height: 800 }; // one step under the breakpoint
+
+const box = (page, sel) => page.locator(sel).first().boundingBox();
+
+test('a desktop window gets the rail, and no route scrolls sideways', async ({ page }) => {
+  await page.setViewportSize(DESK);
+  await seedDemoGym(page);
+  const rail = await box(page, '#tabbar');
+  expect(rail.x, 'the rail sits on the left edge').toBe(0);
+  expect(rail.height, 'and runs the whole height').toBe(DESK.height);
+  expect(rail.width).toBeLessThan(260);
+  for (const route of ROUTES) {
+    await page.goto(`/#${route}`);
+    await expect(page.locator('#view h1, #view .tile')).not.toHaveCount(0);
+    expect(await page.evaluate(findOverflow), `route #${route} overflows`).toBeNull();
+    const view = await box(page, '#view > :first-child');
+    expect(view.x, `#${route} starts right of the rail`).toBeGreaterThanOrEqual(rail.width);
+    const { small, tiny } = await page.evaluate(measure);
+    expect(small, `undersized targets on #${route}`).toEqual([]);
+    expect(tiny, `undersized fields on #${route}`).toEqual([]);
+  }
+});
+
+test('cards sit side by side on a desktop and stack below the breakpoint', async ({ page }) => {
+  await page.setViewportSize(DESK);
+  await seedDemoGym(page);
+  await page.goto('/#history');
+  let week = await box(page, '#week-card');
+  let progress = await box(page, '#progress-card');
+  expect(progress.y, 'same row').toBe(week.y);
+  expect(progress.x, 'second column').toBeGreaterThan(week.x + week.width);
+
+  await page.setViewportSize(BELOW);
+  week = await box(page, '#week-card');
+  progress = await box(page, '#progress-card');
+  expect(progress.x, 'one column').toBe(week.x);
+  expect(progress.y, 'in source order').toBeGreaterThanOrEqual(week.y + week.height);
+  const bar = await box(page, '#tabbar');
+  expect(bar.y + bar.height, 'the tabbar is back at the bottom').toBe(BELOW.height);
+  expect(bar.width).toBe(BELOW.width);
+});
+
+test('the floor plan editor keeps the rail and puts the item card beside the plan', async ({ page }) => {
+  await page.setViewportSize(DESK);
+  await seedDemoGym(page);
+  await page.goto('/#gym');
+  await page.locator('#map-open').click();
+  await expect(page.locator('#tabbar'), 'a rail costs the plan no height').toBeVisible();
+  const floor = await box(page, 'svg.floor');
+  const props = await box(page, '#props');
+  expect(props.x, 'the card is right of the plan').toBeGreaterThanOrEqual(floor.x + floor.width);
+  expect(floor.y + floor.height, 'the plan fits the window').toBeLessThanOrEqual(DESK.height);
+  expect(await page.evaluate(findOverflow)).toBeNull();
+});

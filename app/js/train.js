@@ -561,6 +561,7 @@ function renderStart(root, layout, message) {
     <button type="button" id="back-hub" class="back-row">‹ Train</button>
     <h1>Train</h1>
     ${message ? `<p class="notice" role="status">${esc(message)}</p>` : ''}
+    <div class="cols"><div class="col">
     <div class="row locker-ask">
       <input id="locker-num" type="text" inputmode="numeric" placeholder="🔒 Locker #"
         value="${esc(pendingLocker)}">
@@ -598,6 +599,7 @@ function renderStart(root, layout, message) {
     ${last && !repeatIsPrimaryPlan ? `<button id="repeat" class="btn">Repeat last workout
       <span class="sub">${new Date(last.startedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
       · ${last.name ? `${esc(last.name)} · ` : ''}${machineChain(last)}</span></button>` : ''}
+    </div><div class="col">
     ${planCard.html}
     ${routines.length ? `
     <section class="card">
@@ -621,7 +623,8 @@ function renderStart(root, layout, message) {
       </div>
       <p class="muted">These come from what you've logged. Tap one to make it a
         real plan — targets, a name, weekdays.</p>
-    </section>` : ''}`;
+    </section>` : ''}
+    </div></div>`;
 
   root.querySelector('#back-hub').addEventListener('click', () => {
     screen = 'hub';

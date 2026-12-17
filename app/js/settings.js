@@ -668,6 +668,9 @@ function renderSettingsView(root) {
         Sync card below.</p>
     </section>` : ''}
 
+    <!-- Two columns in a desktop window (.cols, style.css); on a phone the
+         wrappers are plain blocks and the cards follow in source order. -->
+    <div class="cols"><div class="col">
     <section class="card">
       <h2>Workout</h2>
       <label class="field"><span>Rest timer (seconds)</span>
@@ -748,6 +751,7 @@ function renderSettingsView(root) {
       <p class="muted">A one-minute walk through training, plans, the gym map,
         History and sync.</p>
     </section>
+    </div><div class="col">
 
     <!-- Every gym you train at, and the way into the active one's machines
          and floor plan — one card, not a card of its own up top: the plan
@@ -803,6 +807,7 @@ function renderSettingsView(root) {
       <h2>Danger zone</h2>
       <button id="clear-all" class="btn btn-danger">Clear all data</button>
     </section>
+    </div></div>
 
     <p class="muted footnote">gymii keeps everything in this browser (localStorage). Nothing
       leaves this device unless you turn on sync — and then only end-to-end encrypted, to a

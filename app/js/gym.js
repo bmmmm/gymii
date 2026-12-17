@@ -1457,7 +1457,9 @@ export function renderGym(root) {
         bindFloorSize();
         return;
       }
+      // .cols: two columns in a desktop window, plain blocks on a phone
       props.innerHTML = `
+        <div class="cols"><div class="col">
         <section class="card">
           <h2>Machines</h2>
           <button id="machines-add" class="btn btn-primary">+ Machine</button>
@@ -1475,6 +1477,7 @@ export function renderGym(root) {
               role="img" aria-label="Floor plan — tap to edit it"></svg></div>`}
           <button id="map-open" class="btn">${emptyFloor ? 'Draw the floor plan' : 'Edit floor plan'}</button>
         </section>
+        </div><div class="col">
         <!-- the brand below the plan: a set-once choice of ~16 chips, and
              above it the plan sat a whole screen down where nobody found it -->
         <section class="card" id="gym-brand-card">
@@ -1516,7 +1519,8 @@ export function renderGym(root) {
           <button id="load-template" class="btn">Load template…</button>
           <button id="save-template" class="btn">Save as template</button>
           <div id="template-browser"></div>
-        </section>`;
+        </section>
+        </div></div>`;
 
       // The card is not re-rendered on a meta edit (that would fight the
       // keyboard), so the link has to be refreshed by hand. Typing is
