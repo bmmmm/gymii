@@ -378,7 +378,11 @@ function cleanRemote(remote, localLayout, tally = { dropped: 0 }) {
   // a collection that is no list is no collection: `workouts: {}` threw in
   // the merge and ended EVERY sync of the gym in an error, on every device
   const keep = (list, clean) => {
-    if (!Array.isArray(list)) return [];
+    if (!Array.isArray(list)) {
+      // dropped whole — and still dropped: count what it held
+      if (list != null) tally.dropped += typeof list === 'object' ? Object.keys(list).length : 1;
+      return [];
+    }
     const kept = list.map(clean).filter(Boolean);
     tally.dropped += list.length - kept.length;
     return kept;

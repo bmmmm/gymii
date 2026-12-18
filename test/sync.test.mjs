@@ -1071,6 +1071,13 @@ try {
   assert.equal(res19b.status, 'synced', '19b: a blob with an invalid record still syncs');
   assert.deepEqual(res19b.detail, { dropped: 1 }, '19b: the dropped record is reported');
   assert.deepEqual(store.getWorkouts().map((w) => w.id), ['w-fine'], '19b: the valid one arrived');
+  // a collection that is no list is dropped whole, and its records are counted too
+  srv.blob.plain.workouts = { a: workout('w-a', 7000), b: workout('w-b', 7500) };
+  srv.blob.plain.plans = 'none';
+  srv.revision += 1;
+  const res19c = await sync.syncNow(gid);
+  assert.equal(res19c.status, 'synced', '19c: a blob with junk collections still syncs');
+  assert.deepEqual(res19c.detail, { dropped: 3 }, '19c: two records in an object and a string plan list are counted');
 } finally {
   secureContext();
   srv = srvAfter19; // the blocks below carry on with block 19's device and server
