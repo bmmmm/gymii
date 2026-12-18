@@ -38,20 +38,29 @@ function read(key, fallback) {
 // stay out: a copy under a key GYM_PARTS does not list would outlive a gym's
 // deletion and the factory reset.
 const NO_QUARANTINE = /\.(sync|synckey)$|^gymii\.sync\./;
-const quarantined = new Map(); // key -> raw already set aside this session
 // key -> raw whose copy could NOT be written (quota): that key must not be
 // overwritten until a retry succeeds — a later save would destroy the only
 // copy, and clear the banner on top.
 const unsecured = new Map();
-// Returns the error when the copy could not be written, else null.
+const copyKeys = (key) => {
+  const found = [];
+  for (let i = 0; i < localStorage.length; i += 1) {
+    const k = localStorage.key(i) ?? '';
+    if (k === `${key}.corrupt` || (k.startsWith(`${key}.corrupt.`) && /^\d+$/.test(k.slice(key.length + 9)))) found.push(k);
+  }
+  return found;
+};
+// Announced on EVERY read of an unparsable value, also when a copy of it
+// exists already (an earlier session made it): the value is still unread, and
+// a reload must not make the notice go away. Returns the error when the copy
+// could not be written, else null.
 function quarantine(key, raw) {
-  if (NO_QUARANTINE.test(key) || quarantined.get(key) === raw) return null;
-  let kept = false; // an earlier session already kept exactly this value
+  if (NO_QUARANTINE.test(key)) return null;
   try {
-    let copy = `${key}.corrupt`;
-    if (localStorage.getItem(copy) === raw) kept = true;
-    else {
-      if (localStorage.getItem(copy) != null) {
+    const copies = copyKeys(key);
+    if (!copies.some((c) => localStorage.getItem(c) === raw)) {
+      let copy = `${key}.corrupt`;
+      if (copies.includes(copy)) {
         let at = Date.now();
         while (localStorage.getItem(`${copy}.${at}`) != null) at += 1;
         copy = `${copy}.${at}`;
@@ -63,9 +72,8 @@ function quarantine(key, raw) {
     announceWriteError({ key, name: err?.name || 'Error' });
     return err;
   }
-  quarantined.set(key, raw);
   unsecured.delete(key);
-  if (!kept) announceWriteError({ key, name: 'Corrupt' });
+  announceWriteError({ key, name: 'Corrupt' });
   return null;
 }
 

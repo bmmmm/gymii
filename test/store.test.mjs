@@ -1249,4 +1249,26 @@ assert.deepEqual(movedBare, { id: 'wn', startedAt: -5, entries: [] },
   store.clearAll();
 }
 
+// the corrupt notice is not once-per-session: after a reload the copy exists
+// already, the original is still unreadable, and the user must be told again
+{
+  store.clearAll();
+  const gid = store.getGyms().activeId;
+  const key = `gymii.${gid}.workouts`;
+  const bad = '[{"id":"w1"';
+  // what an earlier session left: a copy of this very value (stamped, the plain slot holds another)
+  mem.set(`${key}.corrupt`, '[{"id":"older"');
+  mem.set(`${key}.corrupt.1700000000000`, bad);
+  mem.set(key, bad);
+  const seen = [];
+  const off = store.onWriteError((e) => seen.push(e?.name));
+  store.getWorkouts();
+  store.getWorkouts();
+  off();
+  assert.deepEqual(seen, ['Corrupt', 'Corrupt'], 'every read of the unparsable value announces it');
+  assert.equal([...mem.keys()].filter((k) => k.startsWith(`${key}.corrupt`)).length, 2,
+    'and a copy that exists already is not made twice');
+  store.clearAll();
+}
+
 console.log('store roundtrip: all assertions passed');
