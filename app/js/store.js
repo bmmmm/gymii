@@ -157,7 +157,7 @@ function migrateProfileEra() {
       }
       localStorage.removeItem(scopedKey(id, 'gym'));
     });
-  } catch { /* unreadable registry: it lands below and read() self-heals */ }
+  } catch { /* unreadable registry: it lands below, where ensureGyms rebuilds it */ }
   // Only ever INTO an empty slot. A tab still running a profile-era build
   // finds no gymii.profiles and mints a fresh one-gym registry there — taken
   // over, that replaced the live registry and orphaned every real gym.
@@ -179,10 +179,34 @@ const migratingId = () => {
   return id && /^[a-z0-9]{1,32}$/.test(id) ? id : null;
 };
 
+// The gyms a lost registry left behind, found by the keys they own. read()
+// has set the raw registry aside by now; minting a fresh gym instead left
+// every old workout under a key nothing listed.
+function gymsFromKeys() {
+  const found = [];
+  for (let i = 0; i < localStorage.length; i += 1) {
+    const m = /^gymii\.([a-z0-9]{1,32})\.(workouts|layout)$/.exec(localStorage.key(i) ?? '');
+    if (m && !found.includes(m[1])) found.push(m[1]);
+  }
+  return found.map((id) => {
+    let name = 'My gym';
+    try { name = JSON.parse(localStorage.getItem(scopedKey(id, 'layout'))).name || name; } catch { /* keep default */ }
+    return { id, name };
+  });
+}
+
 function ensureGyms() {
   migrateProfileEra();
   let gyms = read(KEYS.gyms, null);
   if (gyms) return gyms;
+  if (localStorage.getItem(KEYS.gyms)) { // there, yet read() got nothing: unparsable
+    const list = gymsFromKeys();
+    if (list.length) {
+      gyms = { v: 1, list, activeId: list[0].id };
+      write(KEYS.gyms, gyms);
+      return gyms;
+    }
+  }
   const resumed = migratingId();
   const id = resumed ?? uid();
   // pre-profile top-level keys; the one called 'gym' back then is the layout

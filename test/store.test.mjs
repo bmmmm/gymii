@@ -1182,4 +1182,26 @@ assert.deepEqual(movedBare, { id: 'wn', startedAt: -5, entries: [] },
   store.clearAll();
 }
 
+// a corrupt gym registry must not orphan the gyms it listed
+{
+  store.clearAll();
+  const gid = store.getGyms().activeId;
+  const w1 = { id: 'w1', startedAt: 1000, finishedAt: 2000, entries: [{ machineId: 'm1', num: 1, label: 'Row', settings: {}, sets: [{ reps: 5, weight: 20 }] }] };
+  store.saveWorkouts([w1]);
+  const truncated = mem.get('gymii.gyms').slice(0, -5);
+  mem.set('gymii.gyms', truncated);
+  const gyms = store.getGyms();
+  assert.equal(gyms.activeId, gid, 'the old gym is found again, not replaced by a freshly minted one');
+  assert.deepEqual(gyms.list.map((g) => g.id), [gid]);
+  assert.deepEqual(store.getWorkouts().map((w) => w.id), ['w1'], 'and its history is still there');
+  assert.equal(mem.get('gymii.gyms.corrupt'), truncated, 'the raw registry is kept');
+  assert.equal(store.getWriteError()?.name, 'Corrupt');
+  store.clearAll();
+  // nothing to rebuild from: a gym is minted as before
+  mem.set('gymii.gyms', '{"v":1,');
+  const fresh = store.getGyms();
+  assert.equal(fresh.list.length, 1, 'with no gym keys at all a new gym is minted');
+  store.clearAll();
+}
+
 console.log('store roundtrip: all assertions passed');
