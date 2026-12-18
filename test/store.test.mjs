@@ -1292,4 +1292,25 @@ assert.deepEqual(movedBare, { id: 'wn', startedAt: -5, entries: [] },
   assert.deepEqual([...mem.keys()].filter((k) => k.includes('.corrupt')), [], 'a factory reset takes every copy');
 }
 
+// a rebuilt registry keeps the demo flag: otherwise loading the demo makes a second demo gym
+{
+  store.clearAll();
+  const demo = await import(new URL('../app/js/demo.js', import.meta.url).href);
+  const { gymId } = demo.loadDemoData();
+  mem.set('gymii.gyms', mem.get('gymii.gyms').slice(0, -5));
+  const rebuilt = store.getGyms();
+  assert.deepEqual(rebuilt.list.map((g) => [g.id, g.demo]), [[gymId, true]], 'the demo gym is still the demo gym');
+  const again = demo.loadDemoData();
+  assert.equal(again.created, false, 'loading the demo refreshes it');
+  assert.equal(store.getGyms().list.length, 1, 'and makes no second gym');
+  // either list alone still says so (the user may have deleted the other one)
+  for (const gone of ['plans', 'workouts']) {
+    demo.loadDemoData();
+    mem.delete(`gymii.${gymId}.${gone}`);
+    mem.set('gymii.gyms', '{"v":1,');
+    assert.equal(store.getGyms().list[0].demo, true, `demo gym found by its ${gone === 'plans' ? 'workouts' : 'plans'} alone`);
+  }
+  store.clearAll();
+}
+
 console.log('store roundtrip: all assertions passed');

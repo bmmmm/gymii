@@ -213,6 +213,17 @@ const migratingId = () => {
   return id && /^[a-z0-9]{1,32}$/.test(id) ? id : null;
 };
 
+// The registry entry's `demo` flag is gone with the registry, and a gym
+// without it is a real one: loadDemoData would create a second demo gym. The
+// data is what still says so — every id demo.js authors starts with `demo-`
+// (a minted one is 16 alphanumerics) — never the name, which is user-editable.
+function isDemoGym(id) {
+  const demoId = (r) => typeof r?.id === 'string' && r.id.startsWith('demo-');
+  return ['workouts', 'plans'].some((part) => {
+    try { return JSON.parse(localStorage.getItem(scopedKey(id, part))).some(demoId); } catch { return false; }
+  });
+}
+
 // The gyms a lost registry left behind, found by the keys they own. read()
 // has set the raw registry aside by now; minting a fresh gym instead left
 // every old workout under a key nothing listed.
@@ -225,7 +236,7 @@ function gymsFromKeys() {
   return found.map((id) => {
     let name = 'My gym';
     try { name = JSON.parse(localStorage.getItem(scopedKey(id, 'layout'))).name || name; } catch { /* keep default */ }
-    return { id, name };
+    return isDemoGym(id) ? { id, name, demo: true } : { id, name };
   });
 }
 
