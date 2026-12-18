@@ -1204,4 +1204,49 @@ assert.deepEqual(movedBare, { id: 'wn', startedAt: -5, entries: [] },
   store.clearAll();
 }
 
+// a quarantine copy that cannot be written (quota) must not release the
+// corrupt original to the next save
+{
+  store.clearAll();
+  const gid = store.getGyms().activeId;
+  const key = `gymii.${gid}.workouts`;
+  store.saveWorkouts([{ id: 'w1', startedAt: 1000, finishedAt: 2000, entries: [] }]);
+  const truncated = mem.get(key).slice(0, -3);
+  mem.set(key, truncated);
+  failWritesAfter(0);
+  assert.deepEqual(store.getWorkouts(), [], 'the read still hands back the fallback');
+  assert.equal(store.getWriteError()?.name, 'QuotaExceededError', 'the failed copy is announced');
+  failWritesAfter(1); // room for exactly one write: the copy OR the new value
+  try { // the retried copy takes the one write: the save itself may fail, it must not destroy
+    store.saveWorkouts([{ id: 'a1', startedAt: 3000, finishedAt: 4000, entries: [] }]);
+  } catch { /* quota */ }
+  failWritesAfter();
+  assert.ok(mem.get(key) === truncated || mem.get(`${key}.corrupt`) === truncated,
+    'the corrupt original survives, in place or as the copy');
+  assert.equal(mem.get(`${key}.corrupt`), truncated, 'the save retried the copy first');
+  assert.notEqual(store.getWriteError(), null, 'and the banner is not cleared by the save');
+  // the copy keeps failing while the value itself would fit: the write is refused
+  store.clearAll();
+  const gid2 = store.getGyms().activeId;
+  const key2 = `gymii.${gid2}.workouts`;
+  mem.set(key2, '[{"id":"x"');
+  const realSet = localStorage.setItem;
+  localStorage.setItem = (k, v) => {
+    if (k.includes('.corrupt')) throw new DOMException('quota exceeded', 'QuotaExceededError');
+    realSet(k, v);
+  };
+  try {
+    store.getWorkouts();
+    assert.throws(() => store.saveWorkouts([{ id: 'b1', startedAt: 1, finishedAt: 2, entries: [] }]),
+      'the save is refused while the original has no copy');
+    assert.equal(mem.get(key2), '[{"id":"x"', 'the corrupt value is untouched');
+    assert.equal(store.getWriteError()?.name, 'QuotaExceededError', 'and the error stays visible');
+  } finally {
+    localStorage.setItem = realSet;
+  }
+  store.saveWorkouts([{ id: 'b1', startedAt: 1, finishedAt: 2, entries: [] }]);
+  assert.equal(mem.get(`${key2}.corrupt`), '[{"id":"x"', 'once the copy fits, the next save sets it aside first');
+  store.clearAll();
+}
+
 console.log('store roundtrip: all assertions passed');

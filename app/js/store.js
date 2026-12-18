@@ -39,23 +39,34 @@ function read(key, fallback) {
 // deletion and the factory reset.
 const NO_QUARANTINE = /\.(sync|synckey)$|^gymii\.sync\./;
 const quarantined = new Map(); // key -> raw already set aside this session
+// key -> raw whose copy could NOT be written (quota): that key must not be
+// overwritten until a retry succeeds — a later save would destroy the only
+// copy, and clear the banner on top.
+const unsecured = new Map();
+// Returns the error when the copy could not be written, else null.
 function quarantine(key, raw) {
-  if (NO_QUARANTINE.test(key) || quarantined.get(key) === raw) return;
-  quarantined.set(key, raw);
+  if (NO_QUARANTINE.test(key) || quarantined.get(key) === raw) return null;
+  let kept = false; // an earlier session already kept exactly this value
   try {
     let copy = `${key}.corrupt`;
-    if (localStorage.getItem(copy) === raw) return; // an earlier session kept it
-    if (localStorage.getItem(copy) != null) {
-      let at = Date.now();
-      while (localStorage.getItem(`${copy}.${at}`) != null) at += 1;
-      copy = `${copy}.${at}`;
+    if (localStorage.getItem(copy) === raw) kept = true;
+    else {
+      if (localStorage.getItem(copy) != null) {
+        let at = Date.now();
+        while (localStorage.getItem(`${copy}.${at}`) != null) at += 1;
+        copy = `${copy}.${at}`;
+      }
+      localStorage.setItem(copy, raw);
     }
-    localStorage.setItem(copy, raw);
   } catch (err) {
+    unsecured.set(key, raw);
     announceWriteError({ key, name: err?.name || 'Error' });
-    return;
+    return err;
   }
-  announceWriteError({ key, name: 'Corrupt' });
+  quarantined.set(key, raw);
+  unsecured.delete(key);
+  if (!kept) announceWriteError({ key, name: 'Corrupt' });
+  return null;
 }
 
 // A refused write (quota exhausted, private-mode storage disabled) must
@@ -65,6 +76,15 @@ function quarantine(key, raw) {
 // nowhere, and finishWorkout would tidy up after a workout it never saved.
 // No retry, no queue, no second store: the app says it out loud instead.
 function write(key, value) {
+  if (unsecured.has(key)) {
+    // the corrupt original has no copy yet: try again, and refuse the write
+    // while that fails — the key still holds the only copy of it
+    if (localStorage.getItem(key) !== unsecured.get(key)) unsecured.delete(key);
+    else {
+      const err = quarantine(key, unsecured.get(key));
+      if (err) throw err;
+    }
+  }
   try {
     localStorage.setItem(key, JSON.stringify(value));
   } catch (err) {
