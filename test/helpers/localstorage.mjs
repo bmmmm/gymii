@@ -51,4 +51,7 @@ globalThis.localStorage = {
     mem.set(k, String(v));
   },
   removeItem: (k) => mem.delete(k),
+  // enumeration, like the real thing: ensureGyms rebuilds a lost registry from the keys
+  get length() { return mem.size; },
+  key: (i) => [...mem.keys()][i] ?? null,
 };

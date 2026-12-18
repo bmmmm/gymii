@@ -1150,4 +1150,36 @@ assert.deepEqual(movedBare, { id: 'wn', startedAt: -5, entries: [] },
   assert.equal(mem.has('gymii.sync.pendingDeletes'), false, 'a factory reset takes the queue (and its tokens) too');
 }
 
+// --- a corrupt stored value is quarantined, never silently overwritten ---
+// read() used to hand back the fallback with no signal, and the next save
+// wrote [new] over the only copy of what was left.
+{
+  store.clearAll();
+  const gid = store.getGyms().activeId;
+  const key = `gymii.${gid}.workouts`;
+  const w1 = { id: 'w1', startedAt: 1000, finishedAt: 2000, entries: [{ machineId: 'm1', num: 1, label: 'Row', settings: {}, sets: [{ reps: 5, weight: 20 }] }] };
+  store.saveWorkouts([w1]);
+  const truncated = mem.get(key).slice(0, -7);
+  assert.throws(() => JSON.parse(truncated), 'the fixture really is corrupt');
+  mem.set(key, truncated);
+  store.finishWorkout({ id: 'a1', startedAt: 3000, entries: [{ machineId: 'm1', num: 1, label: 'Row', settings: {}, sets: [{ reps: 8, weight: 25 }] }] });
+  assert.equal(mem.get(`${key}.corrupt`), truncated, 'corrupt workouts value is quarantined, not overwritten');
+  assert.equal(store.getWriteError()?.name, 'Corrupt', 'and the user is told: the error survives the save that follows');
+  assert.deepEqual(store.getWorkouts().map((w) => w.id), ['a1'], 'the app carries on with the fallback');
+
+  // a second corruption never overwrites the first copy
+  const again = '[{"id":"w2"';
+  mem.set(key, again);
+  store.getWorkouts();
+  assert.equal(mem.get(`${key}.corrupt`), truncated, 'the earlier copy stays');
+  const stamped = [...mem.keys()].filter((k) => k.startsWith(`${key}.corrupt.`));
+  assert.equal(stamped.length, 1, 'the new one lands under a timestamped key');
+  assert.equal(mem.get(stamped[0]), again);
+  store.getWorkouts();
+  store.getWorkouts();
+  assert.equal([...mem.keys()].filter((k) => k.startsWith(`${key}.corrupt`)).length, 2,
+    'reading the same corrupt value again does not stack copies');
+  store.clearAll();
+}
+
 console.log('store roundtrip: all assertions passed');

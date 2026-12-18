@@ -21,12 +21,41 @@ const scopedKey = (gid, part) => `gymii.${gid}.${part}`;
 const GYM_PARTS = ['layout', 'workouts', 'active', 'plans', 'tombstones', 'sync', 'synckey'];
 
 function read(key, fallback) {
+  let raw = null;
   try {
-    const raw = localStorage.getItem(key);
+    raw = localStorage.getItem(key);
     return raw ? JSON.parse(raw) : fallback;
   } catch {
+    if (raw) quarantine(key, raw); // the key exists but is no JSON
     return fallback;
   }
+}
+
+// An unparsable value used to read as "nothing there", and the next save
+// wrote a fresh value over the only copy of what was left of it. Now the raw
+// string is copied aside first (never over an earlier copy) and the failure
+// is announced; the caller still gets its fallback. The sync credentials
+// stay out: a copy under a key GYM_PARTS does not list would outlive a gym's
+// deletion and the factory reset.
+const NO_QUARANTINE = /\.(sync|synckey)$|^gymii\.sync\./;
+const quarantined = new Map(); // key -> raw already set aside this session
+function quarantine(key, raw) {
+  if (NO_QUARANTINE.test(key) || quarantined.get(key) === raw) return;
+  quarantined.set(key, raw);
+  try {
+    let copy = `${key}.corrupt`;
+    if (localStorage.getItem(copy) === raw) return; // an earlier session kept it
+    if (localStorage.getItem(copy) != null) {
+      let at = Date.now();
+      while (localStorage.getItem(`${copy}.${at}`) != null) at += 1;
+      copy = `${copy}.${at}`;
+    }
+    localStorage.setItem(copy, raw);
+  } catch (err) {
+    announceWriteError({ key, name: err?.name || 'Error' });
+    return;
+  }
+  announceWriteError({ key, name: 'Corrupt' });
 }
 
 // A refused write (quota exhausted, private-mode storage disabled) must
@@ -42,7 +71,10 @@ function write(key, value) {
     announceWriteError({ key, name: err?.name || 'Error' });
     throw err;
   }
-  announceWriteError(null); // whatever went wrong before is over
+  // whatever went wrong before is over — except a quarantined value: the
+  // write that follows its read is exactly the one that replaces it, and
+  // the notice is about the copy, which a good write does not undo
+  if (writeError?.name !== 'Corrupt') announceWriteError(null);
 }
 
 // --- write failures (quota, private mode) ---

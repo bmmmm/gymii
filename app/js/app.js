@@ -48,6 +48,13 @@ function showStorageAlert(err) {
   const el = document.getElementById('storage-alert');
   if (!el) return;
   el.hidden = !err;
+  // a value that would not parse is a different fact: the save went through,
+  // the old text was set aside under <key>.corrupt
+  if (err?.name === 'Corrupt') {
+    el.textContent = 'Some saved data could not be read, so it was set aside '
+      + 'instead of being overwritten. Export a backup from Settings and keep it.';
+    return;
+  }
   el.textContent = err
     ? 'This browser refused to save — your last change is not stored. '
       + 'Everything saved before is untouched. Free up space on the device, '
