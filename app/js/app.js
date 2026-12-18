@@ -144,7 +144,7 @@ if (framed) {
   // Offline support; relative path keeps the registration subpath-safe.
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {
-      navigator.serviceWorker.register('sw.js').catch(() => {});
+      navigator.serviceWorker.register('sw.js').catch((err) => console.warn('sw register failed', err));
     });
   }
 }

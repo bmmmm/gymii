@@ -5,6 +5,19 @@ the `APP_VERSION` it went out as where it had one (Settings shows the
 installed build). Moved verbatim out of TODO.md on 2026-10-23, which now
 holds open work only.
 
+## 2026-12-18
+
+Shipped 2026-12-18 (`2026-12-18`): **corrupt stored data is kept and
+announced, and sync says what it drops.** A localStorage value that no longer
+parses used to read as "nothing there", and the next save (finishing a
+workout, the active workout, plans) wrote over what was left of it. `read()`
+now copies the raw string to `<key>.corrupt` (a timestamped key when one
+exists), raises the storage banner and carries on with the fallback; an
+unparsable gym registry is rebuilt from the `gymii.<gid>.workouts` /
+`layout` keys instead of minting a new gym next to the orphaned old one.
+Sync counts the remote records that fail validation and the Sync card says
+how many were left out. A failing service-worker registration is logged.
+
 ## 2026-12-17t
 
 Shipped 2026-12-17 (`2026-12-17t`): **the volume hint under a muscle
