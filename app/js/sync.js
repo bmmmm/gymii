@@ -352,14 +352,14 @@ function normalizeUnits(remote, unit) {
 // The heart: merge every kind, write the winners back through the bulk
 // writers (never the interactive ones — incoming state owns its stamps),
 // and hand back the payload that should be on the server.
-function reconcile(gid, remote, rid) {
+function reconcile(gid, remote, rid, tally) {
   // reconcile writes through the same bulk writers user actions end in, so
   // the store notifier would echo every sync back into the ambient layer.
   // The flag brackets exactly this SYNCHRONOUS block — a real user edit can
   // only land between awaits, where the flag is down again.
   applying = true;
   try {
-    return reconcileInner(gid, remote, rid);
+    return reconcileInner(gid, remote, rid, tally);
   } finally {
     applying = false;
   }
@@ -368,15 +368,23 @@ function reconcile(gid, remote, rid) {
 // A peer's blob is untrusted input like any imported file (store.js
 // § untrusted input), taken record by record: what fails is dropped, so
 // one bad record never stalls the gym's whole sync. A bad layout frame
-// takes `localLayout`'s (see cleanLayout).
-function cleanRemote(remote, localLayout) {
+// takes `localLayout`'s (see cleanLayout). Records dropped are counted into
+// `tally.dropped`: the push writes the blob back without them, and the user
+// is told (syncNow's detail) instead of finding them gone.
+function cleanRemote(remote, localLayout, tally = { dropped: 0 }) {
   if (!remote || typeof remote !== 'object') return remote;
   const out = { ...remote };
   if (remote.userSettings) out.userSettings = cleanSettings(remote.userSettings);
   // a collection that is no list is no collection: `workouts: {}` threw in
   // the merge and ended EVERY sync of the gym in an error, on every device
-  out.workouts = Array.isArray(remote.workouts) ? remote.workouts.map(cleanWorkout).filter(Boolean) : [];
-  out.plans = Array.isArray(remote.plans) ? remote.plans.map(cleanPlan).filter(Boolean) : [];
+  const keep = (list, clean) => {
+    if (!Array.isArray(list)) return [];
+    const kept = list.map(clean).filter(Boolean);
+    tally.dropped += list.length - kept.length;
+    return kept;
+  };
+  out.workouts = keep(remote.workouts, cleanWorkout);
+  out.plans = keep(remote.plans, cleanPlan);
   if (remote.gym) out.gym = cleanLayout(remote.gym, localLayout);
   // tombstones as a backup's are taken (store.js mergeTombstones): a safe
   // id and a finite moment, or no tombstone — one without `at` deleted an
@@ -396,9 +404,9 @@ function cleanRemote(remote, localLayout) {
   return out;
 }
 
-function reconcileInner(gid, raw, rid) {
+function reconcileInner(gid, raw, rid, tally) {
   return withGym(gid, () => {
-    const remote = cleanRemote(raw, getLayout()); // inside withGym: THIS gym's layout
+    const remote = cleanRemote(raw, getLayout(), tally); // inside withGym: THIS gym's layout
     // 1. settings decide the unit, so they go first
     const before = getSettings();
     const settings = mergeSettings(before, remote?.userSettings ?? {});
@@ -531,13 +539,14 @@ async function runSync(gid, cfg, keyMaterial) {
     // a device that paired but never pulled a blob has no salt yet
     if (!plainMode && !salt) salt = bytesToB64(randomBytes(SALT_BYTES));
 
-    const payload = reconcile(gid, remote, rid);
+    const tally = { dropped: 0 }; // per round: a 409 re-merges the same blob afresh
+    const payload = reconcile(gid, remote, rid, tally);
     // the edits this payload holds — taken in the same synchronous step, so
     // syncNow can tell an edit made during the push's awaits from these
     const gen = editGen(gid);
     // a 304 with the dirty flag up still lands here: the blob is
     // unchanged but the local side is not, so the edit gets pushed
-    if (remote && same(payload, remote)) return { rev, salt, gen };
+    if (remote && same(payload, remote)) return { rev, salt, gen, dropped: tally.dropped };
 
     // eslint-disable-next-line no-await-in-loop
     const envelope = plainMode
@@ -545,7 +554,7 @@ async function runSync(gid, cfg, keyMaterial) {
       : await encryptPayload(payload, pass, salt, rid);
     // eslint-disable-next-line no-await-in-loop
     const put = await push(cfg, rid, rev, envelope);
-    if (put.kind === 'ok') return { rev: put.revision, salt, gen };
+    if (put.kind === 'ok') return { rev: put.revision, salt, gen, dropped: tally.dropped };
     // 409: someone else pushed. Re-GET, re-merge, re-PUT — that loop IS
     // the conflict protocol.
   }
@@ -569,6 +578,7 @@ export function getSyncState(gid) {
 }
 
 // { status: 'synced' | 'offline' | 'auth' | 'decrypt' | 'error', detail? }
+// A 'synced' that dropped invalid remote records carries detail: { dropped }.
 // 'synced' covers the nothing-changed case. rev/lastSyncAt/lastError are
 // written back so getSyncState can answer without a round trip.
 export async function syncNow(gid) {
@@ -593,7 +603,7 @@ export async function syncNow(gid) {
     return { status: 'error', detail: 'unknown-gym' };
   }
   try {
-    const { rev, salt, gen } = await runSync(gid, cfg, keyMaterial);
+    const { rev, salt, gen, dropped } = await runSync(gid, cfg, keyMaterial);
     if (keyMaterial && salt !== keyMaterial.salt) saveSyncKey(gid, { ...keyMaterial, salt });
     // a completed run means the state it pushed is on the server (or
     // unchanged) — the dirty flag comes down here, but ONLY if no edit
@@ -605,7 +615,8 @@ export async function syncNow(gid) {
     });
     notifySyncActivity();
     await retireInvite(gid); // after the card heard: it shows nothing of it
-    return { status: 'synced' };
+    // records that failed validation never reach the pushed blob: say so
+    return dropped ? { status: 'synced', detail: { dropped } } : { status: 'synced' };
   } catch (e) {
     const status = e instanceof SyncFail ? e.status : 'error';
     const detail = (e instanceof SyncFail ? e.detail : e?.message) || undefined;

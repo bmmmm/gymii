@@ -259,8 +259,15 @@ const SYNC_RESULT = {
   decrypt: 'Could not read the copy on the server — this gym is paired with a different sync code.',
 };
 
-const syncResultText = (r) => SYNC_RESULT[r.status]
-  ?? `Sync failed${r.detail ? ` (${r.detail})` : ''}.`;
+// 'synced' with detail.dropped: the other device's blob held records that
+// failed validation; they are not in what was pushed back
+const syncResultText = (r) => {
+  if (r.status === 'synced' && r.detail?.dropped) {
+    const n = r.detail.dropped;
+    return `Synced — ${n} invalid ${n === 1 ? 'record' : 'records'} from the server could not be read and ${n === 1 ? 'was' : 'were'} left out.`;
+  }
+  return SYNC_RESULT[r.status] ?? `Sync failed${r.detail ? ` (${r.detail})` : ''}.`;
+};
 
 // sync.js throws these as plain Error messages; anything else is surfaced
 // verbatim rather than swallowed.

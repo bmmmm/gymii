@@ -1050,6 +1050,33 @@ try {
   secureContext();
 }
 
+// 19b — what the cleaning drops is COUNTED: the push writes the blob back
+// without those records, so a bare 'synced' hid a loss
+const srvAfter19 = srv;
+devices.W = new Map();
+useDevice('W');
+seedRegistry();
+srv = fakeServer();
+insecureContext();
+try {
+  await sync.enableSync(gid, {
+    server: 'http://box:8639', plain: true,
+    token: 'fake'
+  });
+  const clean19b = await sync.syncNow(gid);
+  assert.deepEqual(clean19b, { status: 'synced' }, '19b: nothing dropped, nothing reported');
+  srv.blob.plain.workouts = [workout('w-fine', 5000), { id: 'w-hollow', startedAt: 6500 }];
+  srv.revision += 1;
+  const res19b = await sync.syncNow(gid);
+  assert.equal(res19b.status, 'synced', '19b: a blob with an invalid record still syncs');
+  assert.deepEqual(res19b.detail, { dropped: 1 }, '19b: the dropped record is reported');
+  assert.deepEqual(store.getWorkouts().map((w) => w.id), ['w-fine'], '19b: the valid one arrived');
+} finally {
+  secureContext();
+  srv = srvAfter19; // the blocks below carry on with block 19's device and server
+  useDevice('U');
+}
+
 // --- device-local settings never ride the shared stamp ---
 // A stale device taps a History range chip AFTER another device changed
 // the weight step: before, that tap re-stamped every setting and the stale
