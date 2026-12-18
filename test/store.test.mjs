@@ -1271,4 +1271,25 @@ assert.deepEqual(movedBare, { id: 'wn', startedAt: -5, entries: [] },
   store.clearAll();
 }
 
+// quarantined copies are gymii data: a gym's delete and the factory reset take them
+{
+  store.clearAll();
+  const keep = store.getGyms().activeId;
+  const gone = store.createGym('Doomed');
+  const goneKey = `gymii.${gone}.workouts`;
+  mem.set(goneKey, '[{"id":"w1"');
+  store.setActiveGym(gone);
+  store.getWorkouts();
+  mem.set(`${goneKey}.corrupt.1700000000000`, 'older');
+  mem.set(`gymii.${keep}.plans.corrupt`, '[{"id":"p1"'); // another gym's copy stays
+  assert.ok(mem.has(`${goneKey}.corrupt`), 'the fixture quarantined the value');
+  assert.equal(store.deleteGym(gone), true);
+  assert.deepEqual([...mem.keys()].filter((k) => k.includes(gone)), [], 'a deleted gym leaves no copy behind');
+  assert.ok(mem.has(`gymii.${keep}.plans.corrupt`), 'the other gym is untouched');
+  mem.set('gymii.settings.corrupt', '{"unit"');
+  mem.set('gymii.gyms.corrupt.1700000000000', '{"v":1,');
+  store.clearAll();
+  assert.deepEqual([...mem.keys()].filter((k) => k.includes('.corrupt')), [], 'a factory reset takes every copy');
+}
+
 console.log('store roundtrip: all assertions passed');

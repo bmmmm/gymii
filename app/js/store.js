@@ -31,6 +31,12 @@ function read(key, fallback) {
   }
 }
 
+// A copy lives and dies with the key it was taken from.
+function dropCopies(key) {
+  copyKeys(key).forEach((k) => localStorage.removeItem(k));
+  unsecured.delete(key);
+}
+
 // An unparsable value used to read as "nothing there", and the next save
 // wrote a fresh value over the only copy of what was left of it. Now the raw
 // string is copied aside first (never over an earlier copy) and the failure
@@ -342,7 +348,10 @@ export function deleteGym(id) {
   // deleted) used to leave the gym's workouts and its sync passphrase behind
   // under keys nothing lists any more — not even clearAll.
   const syncCfg = getSyncConfig(id);
-  GYM_PARTS.forEach((part) => localStorage.removeItem(scopedKey(id, part)));
+  GYM_PARTS.forEach((part) => {
+    localStorage.removeItem(scopedKey(id, part));
+    dropCopies(scopedKey(id, part)); // its quarantined values too
+  });
   try {
     if (syncCfg?.server) {
       savePendingDeletes([...getPendingDeletes(), {
@@ -1706,4 +1715,13 @@ export function clearAll() {
   [KEYS.gyms, 'gymii.profiles', KEYS.settings, PENDING_DELETES_KEY, MIGRATING_KEY,
     'gymii.gym', 'gymii.workouts', 'gymii.active']
     .forEach((k) => localStorage.removeItem(k));
+  // …and every quarantined copy: they hold the same history and settings
+  // the reset promises to take, whichever gym (or registry) they came from
+  const copies = [];
+  for (let i = 0; i < localStorage.length; i += 1) {
+    const k = localStorage.key(i) ?? '';
+    if (/^gymii\..*\.corrupt(\.\d+)?$/.test(k)) copies.push(k);
+  }
+  copies.forEach((k) => localStorage.removeItem(k));
+  unsecured.clear();
 }
