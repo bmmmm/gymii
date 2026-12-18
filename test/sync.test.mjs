@@ -1078,6 +1078,10 @@ try {
   const res19c = await sync.syncNow(gid);
   assert.equal(res19c.status, 'synced', '19c: a blob with junk collections still syncs');
   assert.deepEqual(res19c.detail, { dropped: 3 }, '19c: two records in an object and a string plan list are counted');
+  delete srv.blob.plain.plans; // an absent collection holds nothing: not a drop
+  srv.blob.plain.workouts = null;
+  srv.revision += 1;
+  assert.deepEqual(await sync.syncNow(gid), { status: 'synced' }, '19c: absent or null collections count nothing');
 } finally {
   secureContext();
   srv = srvAfter19; // the blocks below carry on with block 19's device and server
