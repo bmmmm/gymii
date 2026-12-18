@@ -26,7 +26,9 @@ function read(key, fallback) {
     raw = localStorage.getItem(key);
     return raw ? JSON.parse(raw) : fallback;
   } catch {
-    if (raw) quarantine(key, raw); // the key exists but is no JSON
+    // the key exists but is no JSON: move it aside (announced there) and
+    // carry on with the fallback
+    if (raw) try { quarantine(key, raw); } catch { /* announced, original kept */ }
     return fallback;
   }
 }
@@ -34,20 +36,19 @@ function read(key, fallback) {
 // A copy lives and dies with the key it was taken from.
 function dropCopies(key) {
   copyKeys(key).forEach((k) => localStorage.removeItem(k));
-  unsecured.delete(key);
 }
 
 // An unparsable value used to read as "nothing there", and the next save
-// wrote a fresh value over the only copy of what was left of it. Now the raw
-// string is copied aside first (never over an earlier copy) and the failure
-// is announced; the caller still gets its fallback. The sync credentials
-// stay out: a copy under a key GYM_PARTS does not list would outlive a gym's
+// wrote a fresh value over the only copy of what was left of it. Now it is
+// MOVED: the original key goes, the same raw string lands under
+// <key>.corrupt (a timestamped key when one exists — never over an earlier
+// copy). The key is then simply absent, so reads come back empty and no
+// write can overwrite anything; and the move needs no spare quota, the
+// freed bytes are exactly what the copy takes. The sync credentials stay
+// out: a copy under a key GYM_PARTS does not list would outlive a gym's
 // deletion and the factory reset.
 const NO_QUARANTINE = /\.(sync|synckey)$|^gymii\.sync\./;
-// key -> raw whose copy could NOT be written (quota): that key must not be
-// overwritten until a retry succeeds — a later save would destroy the only
-// copy, and clear the banner on top.
-const unsecured = new Map();
+const COPY_KEY = /^gymii\..*\.corrupt(\.\d+)?$/;
 const copyKeys = (key) => {
   const found = [];
   for (let i = 0; i < localStorage.length; i += 1) {
@@ -56,31 +57,34 @@ const copyKeys = (key) => {
   }
   return found;
 };
-// Announced on EVERY read of an unparsable value, also when a copy of it
-// exists already (an earlier session made it): the value is still unread, and
-// a reload must not make the notice go away. Returns the error when the copy
-// could not be written, else null.
+const isUnparsable = (raw) => {
+  try { JSON.parse(raw); return false; } catch { return true; }
+};
+// Throws when the copy cannot be written: the original is put back first
+// (its bytes are free again), and the failure is announced.
 function quarantine(key, raw) {
-  if (NO_QUARANTINE.test(key)) return null;
-  try {
-    const copies = copyKeys(key);
-    if (!copies.some((c) => localStorage.getItem(c) === raw)) {
-      let copy = `${key}.corrupt`;
-      if (copies.includes(copy)) {
-        let at = Date.now();
-        while (localStorage.getItem(`${copy}.${at}`) != null) at += 1;
-        copy = `${copy}.${at}`;
-      }
-      localStorage.setItem(copy, raw);
+  if (NO_QUARANTINE.test(key)) return;
+  const copies = copyKeys(key);
+  let copy = null; // an identical copy exists already: only the original goes
+  if (!copies.some((c) => localStorage.getItem(c) === raw)) {
+    copy = `${key}.corrupt`;
+    if (copies.includes(copy)) {
+      let at = Date.now();
+      while (localStorage.getItem(`${copy}.${at}`) != null) at += 1;
+      copy = `${copy}.${at}`;
     }
-  } catch (err) {
-    unsecured.set(key, raw);
-    announceWriteError({ key, name: err?.name || 'Error' });
-    return err;
   }
-  unsecured.delete(key);
+  localStorage.removeItem(key);
+  if (copy) {
+    try {
+      localStorage.setItem(copy, raw);
+    } catch (err) {
+      try { localStorage.setItem(key, raw); } catch { /* nothing left to do: the error below says so */ }
+      announceWriteError({ key, name: err?.name || 'Error' });
+      throw err;
+    }
+  }
   announceWriteError({ key, name: 'Corrupt' });
-  return null;
 }
 
 // A refused write (quota exhausted, private-mode storage disabled) must
@@ -90,25 +94,30 @@ function quarantine(key, raw) {
 // nowhere, and finishWorkout would tidy up after a workout it never saved.
 // No retry, no queue, no second store: the app says it out loud instead.
 function write(key, value) {
-  if (unsecured.has(key)) {
-    // the corrupt original has no copy yet: try again, and refuse the write
-    // while that fails — the key still holds the only copy of it
-    if (localStorage.getItem(key) !== unsecured.get(key)) unsecured.delete(key);
-    else {
-      const err = quarantine(key, unsecured.get(key));
-      if (err) throw err;
-    }
-  }
+  // a write without a prior read (import, setUnit, sync) must not replace an
+  // unparsable value either: it is moved aside first, or the write is refused
+  const old = NO_QUARANTINE.test(key) ? null : localStorage.getItem(key);
+  if (old && isUnparsable(old)) quarantine(key, old);
   try {
     localStorage.setItem(key, JSON.stringify(value));
   } catch (err) {
     announceWriteError({ key, name: err?.name || 'Error' });
     throw err;
   }
-  // whatever went wrong before is over — except a quarantined value: the
-  // write that follows its read is exactly the one that replaces it, and
-  // the notice is about the copy, which a good write does not undo
-  if (writeError?.name !== 'Corrupt') announceWriteError(null);
+  announceWriteError(null); // whatever went wrong before is over
+}
+
+/**
+ * Startup: a value set aside by an earlier session is still lost to the
+ * screens, and a reload must not make the notice go away.
+ */
+export function announceQuarantined() {
+  for (let i = 0; i < localStorage.length; i += 1) {
+    if (COPY_KEY.test(localStorage.key(i) ?? '')) {
+      announceWriteError({ name: 'Corrupt' });
+      return;
+    }
+  }
 }
 
 // --- write failures (quota, private mode) ---
@@ -117,21 +126,32 @@ function write(key, value) {
 // different parts of the UI. Only the TRANSITION is announced, so a run of
 // failing writes raises one banner, not one per logged set.
 const writeErrorListeners = new Set();
-let writeError = null;
+let writeError = null; // what the banner shows: a failure, else the notice
+let failure = null; // the last refused write
+let corruptNotice = null; // a value was set aside: no write clears it
 
 export function onWriteError(fn) {
   writeErrorListeners.add(fn);
   return () => writeErrorListeners.delete(fn);
 }
 
-/** The last write failure, or null once a write succeeded again. */
+/**
+ * The last write failure, or null once a write succeeded again — and a
+ * `Corrupt` notice while a value is set aside and nothing failed since.
+ */
 export const getWriteError = () => writeError;
 
 function announceWriteError(err) {
-  if (!err && !writeError) return; // the common case: nothing to say
-  writeError = err;
+  // the two facts live apart, so a good write of one key ends a failure
+  // but never the notice about another key's set-aside value
+  if (err?.name === 'Corrupt') corruptNotice = err;
+  else failure = err;
+  const next = failure ?? corruptNotice;
+  if (!next && !writeError) return; // the common case: nothing to say
+  if (next === writeError) return;
+  writeError = next;
   writeErrorListeners.forEach((fn) => {
-    try { fn(err); } catch { /* a listener must never break a write */ }
+    try { fn(next); } catch { /* a listener must never break a write */ }
   });
 }
 
@@ -213,17 +233,6 @@ const migratingId = () => {
   return id && /^[a-z0-9]{1,32}$/.test(id) ? id : null;
 };
 
-// The registry entry's `demo` flag is gone with the registry, and a gym
-// without it is a real one: loadDemoData would create a second demo gym. The
-// data is what still says so — every id demo.js authors starts with `demo-`
-// (a minted one is 16 alphanumerics) — never the name, which is user-editable.
-function isDemoGym(id) {
-  const demoId = (r) => typeof r?.id === 'string' && r.id.startsWith('demo-');
-  return ['workouts', 'plans'].some((part) => {
-    try { return JSON.parse(localStorage.getItem(scopedKey(id, part))).some(demoId); } catch { return false; }
-  });
-}
-
 // The gyms a lost registry left behind, found by the keys they own. read()
 // has set the raw registry aside by now; minting a fresh gym instead left
 // every old workout under a key nothing listed.
@@ -236,15 +245,16 @@ function gymsFromKeys() {
   return found.map((id) => {
     let name = 'My gym';
     try { name = JSON.parse(localStorage.getItem(scopedKey(id, 'layout'))).name || name; } catch { /* keep default */ }
-    return isDemoGym(id) ? { id, name, demo: true } : { id, name };
+    return { id, name };
   });
 }
 
 function ensureGyms() {
   migrateProfileEra();
+  const stored = localStorage.getItem(KEYS.gyms);
   let gyms = read(KEYS.gyms, null);
   if (gyms) return gyms;
-  if (localStorage.getItem(KEYS.gyms)) { // there, yet read() got nothing: unparsable
+  if (stored) { // there, yet read() got nothing: unparsable, now set aside
     const list = gymsFromKeys();
     if (list.length) {
       gyms = { v: 1, list, activeId: list[0].id };
@@ -1731,8 +1741,9 @@ export function clearAll() {
   const copies = [];
   for (let i = 0; i < localStorage.length; i += 1) {
     const k = localStorage.key(i) ?? '';
-    if (/^gymii\..*\.corrupt(\.\d+)?$/.test(k)) copies.push(k);
+    if (COPY_KEY.test(k)) copies.push(k);
   }
   copies.forEach((k) => localStorage.removeItem(k));
-  unsecured.clear();
+  corruptNotice = null; // nothing of the install is left to announce
+  announceWriteError(null);
 }

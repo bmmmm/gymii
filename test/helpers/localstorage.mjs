@@ -39,10 +39,26 @@ export const failWritesAfter = (n = Infinity) => { writesLeft = n; };
 
 let writesLeft = Infinity;
 
+/**
+ * A byte budget like the real one: a setItem that would take the total of
+ * key + value lengths past `n` throws the same QuotaExceededError. Freed
+ * space counts at once (removeItem is exempt). Infinity by default.
+ */
+export const limitBytes = (n = Infinity) => { byteLimit = n; };
+
+let byteLimit = Infinity;
+const usedBytes = (except) => [...mem].reduce(
+  (sum, [k, v]) => (k === except ? sum : sum + k.length + v.length), 0);
+
 globalThis.localStorage = {
   getItem: (k) => (mem.has(k) ? mem.get(k) : null),
   setItem: (k, v) => {
     if (writesLeft <= 0) {
+      throw new DOMException(
+        `Failed to execute 'setItem' on 'Storage': quota exceeded (${k})`,
+        'QuotaExceededError');
+    }
+    if (usedBytes(k) + k.length + String(v).length > byteLimit) {
       throw new DOMException(
         `Failed to execute 'setItem' on 'Storage': quota exceeded (${k})`,
         'QuotaExceededError');

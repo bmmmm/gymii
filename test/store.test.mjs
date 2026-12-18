@@ -1,7 +1,7 @@
 // Logic-level test for gymii's store: workout finishing, last-entry
 // lookup, and the export -> clear -> import roundtrip.
 // Run with: node test/store.test.mjs
-import { mem, failWritesAfter } from './helpers/localstorage.mjs'; // FIRST: installs the stub
+import { mem, failWritesAfter, limitBytes } from './helpers/localstorage.mjs'; // FIRST: installs the stub
 import { strict as assert } from 'node:assert';
 
 const store = await import(new URL('../app/js/store.js', import.meta.url).href);
@@ -1150,21 +1150,23 @@ assert.deepEqual(movedBare, { id: 'wn', startedAt: -5, entries: [] },
   assert.equal(mem.has('gymii.sync.pendingDeletes'), false, 'a factory reset takes the queue (and its tokens) too');
 }
 
-// --- a corrupt stored value is quarantined, never silently overwritten ---
+// --- a corrupt stored value is moved aside, never silently overwritten ---
 // read() used to hand back the fallback with no signal, and the next save
-// wrote [new] over the only copy of what was left.
+// wrote [new] over the only copy of what was left. The raw string now MOVES
+// to <key>.corrupt: the original key is absent afterwards, so nothing can
+// overwrite it and no spare quota is needed.
+const w1 = { id: 'w1', startedAt: 1000, finishedAt: 2000, entries: [{ machineId: 'm1', num: 1, label: 'Row', settings: {}, sets: [{ reps: 5, weight: 20 }] }] };
 {
   store.clearAll();
   const gid = store.getGyms().activeId;
   const key = `gymii.${gid}.workouts`;
-  const w1 = { id: 'w1', startedAt: 1000, finishedAt: 2000, entries: [{ machineId: 'm1', num: 1, label: 'Row', settings: {}, sets: [{ reps: 5, weight: 20 }] }] };
   store.saveWorkouts([w1]);
   const truncated = mem.get(key).slice(0, -7);
   assert.throws(() => JSON.parse(truncated), 'the fixture really is corrupt');
   mem.set(key, truncated);
   store.finishWorkout({ id: 'a1', startedAt: 3000, entries: [{ machineId: 'm1', num: 1, label: 'Row', settings: {}, sets: [{ reps: 8, weight: 25 }] }] });
-  assert.equal(mem.get(`${key}.corrupt`), truncated, 'corrupt workouts value is quarantined, not overwritten');
-  assert.equal(store.getWriteError()?.name, 'Corrupt', 'and the user is told: the error survives the save that follows');
+  assert.equal(mem.get(`${key}.corrupt`), truncated, 'corrupt workouts value is moved, not overwritten');
+  assert.equal(store.getWriteError()?.name, 'Corrupt', 'and the user is told: the notice survives the save that follows');
   assert.deepEqual(store.getWorkouts().map((w) => w.id), ['a1'], 'the app carries on with the fallback');
 
   // a second corruption never overwrites the first copy
@@ -1175,10 +1177,130 @@ assert.deepEqual(movedBare, { id: 'wn', startedAt: -5, entries: [] },
   const stamped = [...mem.keys()].filter((k) => k.startsWith(`${key}.corrupt.`));
   assert.equal(stamped.length, 1, 'the new one lands under a timestamped key');
   assert.equal(mem.get(stamped[0]), again);
-  store.getWorkouts();
+  assert.equal(mem.has(key), false, 'the original key is gone after the move');
+  // the very same raw value again: the copy exists, the original just goes
+  mem.set(key, again);
   store.getWorkouts();
   assert.equal([...mem.keys()].filter((k) => k.startsWith(`${key}.corrupt`)).length, 2,
-    'reading the same corrupt value again does not stack copies');
+    'the same corrupt value again does not stack copies');
+  assert.equal(mem.has(key), false);
+  store.clearAll();
+}
+
+// the notice of one key is not cleared by a good write of another
+{
+  store.clearAll();
+  const gid = store.getGyms().activeId;
+  mem.set(`gymii.${gid}.plans`, '[{"id":"p1"');
+  store.getPlans();
+  assert.equal(store.getWriteError()?.name, 'Corrupt');
+  store.saveWorkouts([w1]);
+  store.saveSettings({ ...store.getSettings(), weightStep: 5 });
+  assert.equal(store.getWriteError()?.name, 'Corrupt', 'writes of other keys leave the notice up');
+  failWritesAfter(0);
+  assert.throws(() => store.saveWorkouts([w1]), /quota/i);
+  assert.equal(store.getWriteError()?.name, 'QuotaExceededError', 'a refused write shows its own failure');
+  failWritesAfter();
+  store.saveWorkouts([w1]);
+  assert.equal(store.getWriteError()?.name, 'Corrupt', 'and the notice is back once writes work again');
+  store.clearAll();
+  assert.equal(store.getWriteError(), null, 'the factory reset takes the notice with the copies');
+}
+
+// a corrupt value bigger than half the quota is still moved: no second copy
+// is needed next to it
+{
+  store.clearAll();
+  const gid = store.getGyms().activeId;
+  const key = `gymii.${gid}.workouts`;
+  const big = `[{"id":"${'x'.repeat(600)}"`;
+  mem.set(key, big);
+  const used = [...mem].reduce((n, [k, v]) => n + k.length + v.length, 0);
+  limitBytes(used + 80); // a copy beside the original (600+ more) cannot fit
+  try {
+    assert.throws(() => localStorage.setItem('probe', big), /quota/i, 'the fixture quota really refuses a copy');
+    assert.deepEqual(store.getWorkouts(), []);
+    assert.equal(mem.get(`${key}.corrupt`), big, 'moved although it is over half the quota');
+    assert.equal(mem.has(key), false);
+    assert.equal(store.getWriteError()?.name, 'Corrupt');
+  } finally {
+    limitBytes();
+  }
+  store.clearAll();
+}
+
+// a write with no read before it (import, setUnit, sync) moves the corrupt
+// value instead of replacing it
+{
+  store.clearAll();
+  const gid = store.getGyms().activeId;
+  const key = `gymii.${gid}.workouts`;
+  const bad = '[{"id":"old"';
+  mem.set(key, bad);
+  store.importData({ app: 'gymii', v: 2, kind: 'backup', workouts: [w1], plans: [], settings: {} });
+  assert.equal(mem.get(`${key}.corrupt`), bad, 'the import moved the corrupt value first');
+  assert.deepEqual(store.getWorkouts().map((w) => w.id), ['w1'], 'then wrote the imported history');
+  mem.set(`gymii.${gid}.plans`, '[{"id":"p"');
+  store.savePlans([]);
+  assert.equal(mem.get(`gymii.${gid}.plans.corrupt`), '[{"id":"p"', 'a bare save does the same');
+  store.clearAll();
+}
+
+// a move that cannot write the copy puts the original back and says so
+{
+  store.clearAll();
+  const gid = store.getGyms().activeId;
+  const key = `gymii.${gid}.workouts`;
+  const bad = '[{"id":"x"';
+  mem.set(key, bad);
+  const realSet = localStorage.setItem;
+  localStorage.setItem = (k, v) => {
+    if (k.includes('.corrupt')) throw new DOMException('quota exceeded', 'QuotaExceededError');
+    realSet(k, v);
+  };
+  try {
+    assert.deepEqual(store.getWorkouts(), [], 'a read still hands back the fallback');
+    assert.equal(mem.get(key), bad, 'the original is back where it was');
+    assert.equal(store.getWriteError()?.name, 'QuotaExceededError', 'and the failure is announced');
+    assert.throws(() => store.saveWorkouts([w1]), /quota/i, 'a save is refused, not written over it');
+    assert.equal(mem.get(key), bad, 'still untouched');
+  } finally {
+    localStorage.setItem = realSet;
+  }
+  store.saveWorkouts([w1]);
+  assert.equal(mem.get(`${key}.corrupt`), bad, 'once the copy fits, the next save moves it first');
+  store.clearAll();
+}
+
+// setUnit completes with a corrupt value present: no gym is locked
+{
+  store.clearAll();
+  const g1 = store.getGyms().activeId;
+  const g2 = store.createGym('Second');
+  const lift = { id: 'u1', startedAt: 1, finishedAt: 2, entries: [{ machineId: 'm1', num: 1, label: 'Row', settings: {}, sets: [{ reps: 5, weight: 100 }] }] };
+  store.setActiveGym(g2);
+  store.saveWorkouts([lift]);
+  mem.set(`gymii.${g1}.workouts`, '[{"id":"x"');
+  const unit = store.getSettings().unit === 'kg' ? 'lbs' : 'kg';
+  store.setUnit(unit);
+  assert.equal(store.getSettings().unit, unit, 'the unit switch went through');
+  assert.notEqual(store.getWorkouts()[0].entries[0].sets[0].weight, 100, 'the healthy gym was converted');
+  assert.equal(mem.get(`gymii.${g1}.workouts.corrupt`), '[{"id":"x"', 'and the corrupt value is set aside');
+  store.clearAll();
+}
+
+// after a reload nothing has been read yet: the copy alone says it
+{
+  store.clearAll();
+  const seen = [];
+  const off = store.onWriteError((e) => seen.push(e?.name));
+  store.announceQuarantined();
+  assert.deepEqual(seen, [], 'no copy, no notice');
+  mem.set('gymii.abc.workouts.corrupt.1700000000000', '[{"id":"w1"');
+  store.announceQuarantined();
+  off();
+  assert.deepEqual(seen, ['Corrupt'], 'a copy from an earlier session is announced at startup');
+  assert.equal(store.getWriteError()?.name, 'Corrupt');
   store.clearAll();
 }
 
@@ -1186,7 +1308,6 @@ assert.deepEqual(movedBare, { id: 'wn', startedAt: -5, entries: [] },
 {
   store.clearAll();
   const gid = store.getGyms().activeId;
-  const w1 = { id: 'w1', startedAt: 1000, finishedAt: 2000, entries: [{ machineId: 'm1', num: 1, label: 'Row', settings: {}, sets: [{ reps: 5, weight: 20 }] }] };
   store.saveWorkouts([w1]);
   const truncated = mem.get('gymii.gyms').slice(0, -5);
   mem.set('gymii.gyms', truncated);
@@ -1201,73 +1322,6 @@ assert.deepEqual(movedBare, { id: 'wn', startedAt: -5, entries: [] },
   mem.set('gymii.gyms', '{"v":1,');
   const fresh = store.getGyms();
   assert.equal(fresh.list.length, 1, 'with no gym keys at all a new gym is minted');
-  store.clearAll();
-}
-
-// a quarantine copy that cannot be written (quota) must not release the
-// corrupt original to the next save
-{
-  store.clearAll();
-  const gid = store.getGyms().activeId;
-  const key = `gymii.${gid}.workouts`;
-  store.saveWorkouts([{ id: 'w1', startedAt: 1000, finishedAt: 2000, entries: [] }]);
-  const truncated = mem.get(key).slice(0, -3);
-  mem.set(key, truncated);
-  failWritesAfter(0);
-  assert.deepEqual(store.getWorkouts(), [], 'the read still hands back the fallback');
-  assert.equal(store.getWriteError()?.name, 'QuotaExceededError', 'the failed copy is announced');
-  failWritesAfter(1); // room for exactly one write: the copy OR the new value
-  try { // the retried copy takes the one write: the save itself may fail, it must not destroy
-    store.saveWorkouts([{ id: 'a1', startedAt: 3000, finishedAt: 4000, entries: [] }]);
-  } catch { /* quota */ }
-  failWritesAfter();
-  assert.ok(mem.get(key) === truncated || mem.get(`${key}.corrupt`) === truncated,
-    'the corrupt original survives, in place or as the copy');
-  assert.equal(mem.get(`${key}.corrupt`), truncated, 'the save retried the copy first');
-  assert.notEqual(store.getWriteError(), null, 'and the banner is not cleared by the save');
-  // the copy keeps failing while the value itself would fit: the write is refused
-  store.clearAll();
-  const gid2 = store.getGyms().activeId;
-  const key2 = `gymii.${gid2}.workouts`;
-  mem.set(key2, '[{"id":"x"');
-  const realSet = localStorage.setItem;
-  localStorage.setItem = (k, v) => {
-    if (k.includes('.corrupt')) throw new DOMException('quota exceeded', 'QuotaExceededError');
-    realSet(k, v);
-  };
-  try {
-    store.getWorkouts();
-    assert.throws(() => store.saveWorkouts([{ id: 'b1', startedAt: 1, finishedAt: 2, entries: [] }]),
-      'the save is refused while the original has no copy');
-    assert.equal(mem.get(key2), '[{"id":"x"', 'the corrupt value is untouched');
-    assert.equal(store.getWriteError()?.name, 'QuotaExceededError', 'and the error stays visible');
-  } finally {
-    localStorage.setItem = realSet;
-  }
-  store.saveWorkouts([{ id: 'b1', startedAt: 1, finishedAt: 2, entries: [] }]);
-  assert.equal(mem.get(`${key2}.corrupt`), '[{"id":"x"', 'once the copy fits, the next save sets it aside first');
-  store.clearAll();
-}
-
-// the corrupt notice is not once-per-session: after a reload the copy exists
-// already, the original is still unreadable, and the user must be told again
-{
-  store.clearAll();
-  const gid = store.getGyms().activeId;
-  const key = `gymii.${gid}.workouts`;
-  const bad = '[{"id":"w1"';
-  // what an earlier session left: a copy of this very value (stamped, the plain slot holds another)
-  mem.set(`${key}.corrupt`, '[{"id":"older"');
-  mem.set(`${key}.corrupt.1700000000000`, bad);
-  mem.set(key, bad);
-  const seen = [];
-  const off = store.onWriteError((e) => seen.push(e?.name));
-  store.getWorkouts();
-  store.getWorkouts();
-  off();
-  assert.deepEqual(seen, ['Corrupt', 'Corrupt'], 'every read of the unparsable value announces it');
-  assert.equal([...mem.keys()].filter((k) => k.startsWith(`${key}.corrupt`)).length, 2,
-    'and a copy that exists already is not made twice');
   store.clearAll();
 }
 
@@ -1292,24 +1346,16 @@ assert.deepEqual(movedBare, { id: 'wn', startedAt: -5, entries: [] },
   assert.deepEqual([...mem.keys()].filter((k) => k.includes('.corrupt')), [], 'a factory reset takes every copy');
 }
 
-// a rebuilt registry keeps the demo flag: otherwise loading the demo makes a second demo gym
+// a rebuilt registry gets no demo flag: the data cannot prove one (an
+// imported demo backup carries demo- ids into a real gym)
 {
   store.clearAll();
   const demo = await import(new URL('../app/js/demo.js', import.meta.url).href);
   const { gymId } = demo.loadDemoData();
   mem.set('gymii.gyms', mem.get('gymii.gyms').slice(0, -5));
   const rebuilt = store.getGyms();
-  assert.deepEqual(rebuilt.list.map((g) => [g.id, g.demo]), [[gymId, true]], 'the demo gym is still the demo gym');
-  const again = demo.loadDemoData();
-  assert.equal(again.created, false, 'loading the demo refreshes it');
-  assert.equal(store.getGyms().list.length, 1, 'and makes no second gym');
-  // either list alone still says so (the user may have deleted the other one)
-  for (const gone of ['plans', 'workouts']) {
-    demo.loadDemoData();
-    mem.delete(`gymii.${gymId}.${gone}`);
-    mem.set('gymii.gyms', '{"v":1,');
-    assert.equal(store.getGyms().list[0].demo, true, `demo gym found by its ${gone === 'plans' ? 'workouts' : 'plans'} alone`);
-  }
+  assert.deepEqual(rebuilt.list.map((g) => [g.id, g.demo]), [[gymId, undefined]],
+    'demo ids in the data do not make the gym a demo gym');
   store.clearAll();
 }
 

@@ -34,7 +34,8 @@ there would be invisible to a fresh clone, to CI and to cloud agents.
   one process. `failWritesAfter(n)` lets `n` writes through and then throws
   a real `QuotaExceededError` from `setItem` (Infinity by default, so tests
   that ignore it see the plain stub); `removeItem` stays exempt, because
-  deleting frees space and the store depends on that. The helper is deliberately outside the CI glob — neither the
+  deleting frees space and the store depends on that. `limitBytes(n)` is the byte budget: a `setItem` that
+  would take key + value lengths past `n` throws the same error. The helper is deliberately outside the CI glob — neither the
   `helpers/` directory nor the name matches `test/*.test.mjs`, so it never
   runs as a suite of its own.
   `store` (store roundtrips, outline migration,

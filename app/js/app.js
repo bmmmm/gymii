@@ -7,7 +7,7 @@ import { renderAi } from './ai.js';
 import { renderSettings, setPendingPairCode } from './settings.js';
 import { initSteppers, initNumericOverwrite, initFocusCentering, initKeyboard, applyTheme, REROUTE } from './ui.js';
 import { initAmbientSync, syncHealth, onSyncActivity } from './sync.js';
-import { onWriteError, getSettings } from './store.js';
+import { onWriteError, announceQuarantined, getSettings } from './store.js';
 
 // Minimal mode (device-local `settings.minimal`, switched on the Train hub,
 // the workout overview and the Minimal view itself) swaps the Train ROUTE's
@@ -48,8 +48,8 @@ function showStorageAlert(err) {
   const el = document.getElementById('storage-alert');
   if (!el) return;
   el.hidden = !err;
-  // a value that would not parse is a different fact: the save went through,
-  // the old text was set aside under <key>.corrupt
+  // a value that would not parse is a different fact: the old text was
+  // moved to <key>.corrupt, and saving carries on as normal
   if (err?.name === 'Corrupt') {
     el.textContent = 'Some saved data could not be read, so it was set aside '
       + 'instead of being overwritten. Export a backup from Settings and keep it.';
@@ -136,6 +136,7 @@ if (framed) {
   initAmbientSync(); // M2: pull on open/visible, debounced push after edits
   onSyncActivity(updateSyncBadge);
   onWriteError(showStorageAlert);
+  announceQuarantined(); // a value set aside by an earlier session
   window.addEventListener('hashchange', route);
   // the Minimal switch re-routes in place (ui.js reroute): same hash, no reload
   window.addEventListener(REROUTE, route);

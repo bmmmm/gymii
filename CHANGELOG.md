@@ -11,8 +11,11 @@ Shipped 2026-12-18 (`2026-12-18`): **corrupt stored data is kept and
 announced, and sync says what it drops.** A localStorage value that no longer
 parses used to read as "nothing there", and the next save (finishing a
 workout, the active workout, plans) wrote over what was left of it. `read()`
-now copies the raw string to `<key>.corrupt` (a timestamped key when one
-exists), raises the storage banner and carries on with the fallback; an
+now MOVES the raw string to `<key>.corrupt` (a timestamped key when one
+exists; the original key is gone, so nothing can overwrite it and the move
+needs no spare quota), raises the storage banner and carries on with the
+fallback; a save moves an unparsable value aside first, and the banner comes
+back after a reload while a copy exists; an
 unparsable gym registry is rebuilt from the `gymii.<gid>.workouts` /
 `layout` keys instead of minting a new gym next to the orphaned old one.
 Sync counts the remote records that fail validation and the Sync card says
