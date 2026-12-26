@@ -1149,7 +1149,7 @@ function renderSettingsView(root) {
   root.querySelector('#sync-code-done')?.addEventListener('click', () => {
     renderSettings(root);
     keepInView(root, '#sync-pair-new');
-    if (shownQr) refreshDevices();
+    if (shownQr) renderDevices();
   });
 
   const syncOffBtn = root.querySelector('#sync-off');
@@ -1240,8 +1240,6 @@ function renderSettingsView(root) {
       body.innerHTML = `<p class="muted">${esc(syncErrorText(err, 'Could not load devices'))}</p>`;
     }
   };
-  // hoisted name for the handlers above this point (the code panel's Done)
-  function refreshDevices() { return renderDevices(); }
   // returns the promise so the logic tests can await the load
   root.querySelector('#sync-devices-refresh')?.addEventListener('click', () => {
     devicesMsg('');
