@@ -14,7 +14,7 @@ import { ambientWorkoutStart, ambientFinished } from './sync.js';
 import { renderPlanBuilder, DAY_LABELS } from './plan.js';
 import { focusMachine } from './gym.js';
 import {
-  esc, fmtDuration, workoutTotals, setStr, twoTapConfirm, stepperField, plural, machineChain,
+  esc, fmtDuration, fmtDay, fmtDayMonth, workoutTotals, setStr, twoTapConfirm, stepperField, plural, machineChain,
   minsBetween,
   primeAudio, playTimerSound, keepInView, parseDuration, parseDistance, hintHtml, fieldValue,
   variantStr, entryKind, machineIcon, minimalToggleHtml, wireMinimalToggle, labelOf,
@@ -344,8 +344,7 @@ const planLastDone = (workouts, p) => (p.name
 const isTodayPlan = (p) => (p.days?.includes(new Date().getDay()) ? 1 : 0);
 const sortPlansToday = (plans) => plans.slice().sort((a, b) => isTodayPlan(b) - isTodayPlan(a));
 
-const lastWorkoutLabel = (w) => `last: ${w.name ? w.name : machineChain(w)} · ${new Date(w.startedAt)
-  .toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}`;
+const lastWorkoutLabel = (w) => `last: ${w.name ? w.name : machineChain(w)} · ${fmtDayMonth(w.startedAt)}`;
 
 const startPlanWorkout = (root, plan) => {
   startWorkoutFrom({
@@ -384,7 +383,7 @@ function planListCard(layout, plans, workouts) {
               <span class="muted">${p.name && planChain(p, layout) ? `${planChain(p, layout)} · ` : ''}${plural(count, 'exercise')}${open
     ? ` · ${open} to assign` : ''}${p.days?.length
     ? ` · ${p.days.map((d) => DAY_LABELS[d]).join(' ')}` : ''}${done
-    ? ` · last: ${new Date(done.startedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : ''}${
+    ? ` · last: ${fmtDayMonth(done.startedAt)}` : ''}${
   toReorder.has(p.name) ? ' · reorder?' : ''}</span>
             </span>
             <span class="row-chevron" aria-hidden="true">›</span>
@@ -481,7 +480,7 @@ function renderHub(root, layout, message) {
     const chain = machineChain(w);
     return `<div class="recent-row hub-recent">
           <span class="row-text">
-            <strong>${new Date(w.startedAt).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}${w.name
+            <strong>${fmtDay(w.startedAt)}${w.name
     ? ` <span class="muted">· ${esc(w.name)}</span>` : ''}</strong>
             <span class="muted">${[chain, totals].filter(Boolean).join(' · ')}</span>
           </span>
@@ -621,10 +620,10 @@ function renderStart(root, layout, message) {
     primaryPlan.items.filter((it) => !it.machineId).length
       ? `${primaryPlan.items.filter((it) => !it.machineId).length} to assign` : '',
     primaryDone
-      ? `last: ${new Date(primaryDone.startedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}` : '',
+      ? `last: ${fmtDayMonth(primaryDone.startedAt)}` : '',
   ].filter(Boolean).join(' · ')}</span></button>` : ''}
     ${last && !repeatIsPrimaryPlan ? `<button id="repeat" class="btn">Repeat last workout
-      <span class="sub">${new Date(last.startedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+      <span class="sub">${fmtDayMonth(last.startedAt)}
       · ${last.name ? `${esc(last.name)} · ` : ''}${machineChain(last)}</span></button>` : ''}
     </div><div class="col">
     ${planCard.html}
@@ -637,7 +636,7 @@ function renderStart(root, layout, message) {
           <button type="button" class="recent-info row-open" data-wid="${esc(w.id)}">
             <span class="row-text">
               <strong>${w.name ? esc(w.name) : machineChain(w)}</strong>
-              <span class="muted">${w.name ? `${machineChain(w)} · ` : ''}last: ${new Date(w.startedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}${(() => {
+              <span class="muted">${w.name ? `${machineChain(w)} · ` : ''}last: ${fmtDayMonth(w.startedAt)}${(() => {
     const totals = workoutTotals(w, s);
     return totals ? `
                 · ${totals}` : '';

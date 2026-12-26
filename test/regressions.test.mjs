@@ -546,4 +546,31 @@ for (let n = 0; n <= 4; n += 1) {
   assert.ok(!html.includes('undefined') && !html.includes('Invalid Date'), strip(html).slice(0, 300));
 }
 
+// train.js wrote short dates through the browser's ICU, which reads "8 Sept"
+// where History says "8 Sep"
+{
+  fresh();
+  store.getGyms();
+  const g = store.newLayout('G');
+  g.machines.push(machine('m1', 1, 'Chest press'));
+  store.saveLayout(g);
+  const startedAt = new Date(2026, 8, 8, 12).getTime(); // a Tuesday
+  const entries = [{ machineId: 'm1', num: 1, label: 'Chest press', settings: {}, sets: [{ reps: 10, weight: 40 }] }];
+  store.savePlan({ id: 'p1', name: 'Push', items: [{ machineId: 'm1', exercise: null }] });
+  store.saveWorkouts([
+    { id: 'w1', startedAt: startedAt - 864e5, finishedAt: startedAt, name: 'Pull', entries },
+    { id: 'w2', startedAt, finishedAt: startedAt + 6e5, planId: 'p1', name: 'Push', entries },
+  ]);
+  const root = stubEl();
+  const seen = () => [root.innerHTML, root.querySelector('#plan-list').innerHTML].join(' ');
+  for (const [go, expected] of [[train.goToHub, ['Tue 8 Sep']], [train.goToPlans, ['last: 8 Sep']],
+    [train.goToStart, ['last: 8 Sep']]]) {
+    go();
+    train.renderTrain(root);
+    const html = seen();
+    expected.forEach((label) => assert.ok(html.includes(label), `"${label}" on Train: ${strip(html).slice(0, 300)}`));
+    assert.ok(!html.includes('Sept'), strip(html).slice(0, 300));
+  }
+}
+
 console.log('regressions: all assertions passed');

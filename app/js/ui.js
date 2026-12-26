@@ -246,6 +246,8 @@ export const fmtDay = (ts) => {
   const d = new Date(ts);
   return `${DAY_NAMES[d.getDay()]} ${d.getDate()} ${MONTH_NAMES[d.getMonth()]}`;
 };
+// "8 Sep": the same without the weekday
+export const fmtDayMonth = (ts) => fmtDay(ts).replace(/^\S+ /, '');
 
 // The periods History and the AI export offer, and where one starts:
 // -Infinity for 'all' (and for anything unknown). One definition, so "12 wk"

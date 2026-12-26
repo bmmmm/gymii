@@ -5,7 +5,7 @@ import {
 } from './store.js';
 import { workoutFromText } from './plantext.js';
 import {
-  esc, fmtDate, fmtDay, fmtTime, RANGES, rangeStart, workoutTotals, setStr, twoTapConfirm, plural,
+  esc, fmtDate, fmtDay, fmtDayMonth, fmtTime, RANGES, rangeStart, workoutTotals, setStr, twoTapConfirm, plural,
   dateValue, timeValue, machineChain, keepInView, minsBetween, fmtDuration,
   parseDuration, parseDistance, hintHtml, variantStr, fieldValue, keepFocus, fmtMetric, fmtVolume, cssStr,
   entryKind, machineIcon, labelOf,
@@ -370,8 +370,6 @@ const metricValue = (b, metric) => (metric === 'volume' || metric === 'minutes'
 const metricText = (b, metric, unit) => (metric === 'volume'
   ? fmtVolume(metricValue(b, metric), b.volumeOpen, unit)
   : fmtMetric(metricValue(b, metric), metric, unit));
-// "8 Sep": a week's Monday — "Week of" already says which weekday it is
-const dayMonth = (t) => fmtDay(t).replace(/^\S+ /, '');
 
 // One week more than the bars show, so the oldest bar has a week before it
 // to compare with too. Computed once per render (html and wire share it).
@@ -385,7 +383,7 @@ function weekData(ctx) {
   const i = found < 0 ? bars.length - 1 : found; // a week that aged out: back to now
   return { bar: bars[i], before: all[i], bars, isNow: i === bars.length - 1 };
 }
-const weekTitle = ({ bar, isNow }) => (isNow ? 'This week' : `Week of ${dayMonth(bar.weekStart)}`);
+const weekTitle = ({ bar, isNow }) => (isNow ? 'This week' : `Week of ${fmtDayMonth(bar.weekStart)}`);
 
 // The picked week's number, written large: "15 sets", "≥ 3,873 kg",
 // "2:29 h" — the digits bold, the unit beside them — and under it how the
@@ -466,7 +464,7 @@ const weekCard = {
       const title = METRICS.find(([k]) => k === metric)[1];
       const { bars } = weekData(ctx);
       barChart(chartEl, bars.map((b) => ({
-        key: String(b.weekStart.getTime()), label: dayMonth(b.weekStart), v: metricValue(b, metric),
+        key: String(b.weekStart.getTime()), label: fmtDayMonth(b.weekStart), v: metricValue(b, metric),
       })), {
         bare: true, // the picked week's value stands large above the bars
         label: `${title} per week, last ${bars.length} weeks`,
