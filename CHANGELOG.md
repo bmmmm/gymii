@@ -5,6 +5,15 @@ the `APP_VERSION` it went out as where it had one (Settings shows the
 installed build). Moved verbatim out of TODO.md on 2026-10-23, which now
 holds open work only.
 
+## 2026-12-26
+
+Shipped 2026-12-26 (`2026-12-26`): **four small fixes and a cleanup.** A tap
+on a label in Settings' Workout card no longer presses that stepper's "−",
+and its buttons name what they change. Two cardio blocks of a plan that
+differ only in level stay two blocks. The plan and recent rows on Train have
+their own look again (History's Workouts card had restyled them). Train
+writes "8 Sep" like History, never "8 Sept".
+
 ## 2026-12-18
 
 Shipped 2026-12-18 (`2026-12-18`): **corrupt stored data is kept and
