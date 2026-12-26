@@ -647,6 +647,23 @@ function normalizeServerUrl(raw) {
   return /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
 }
 
+// Pair `gid` afresh: the key first (null = plain mode, which the config
+// says too), then a config that has never synced.
+function saveNewSync(gid, { server, token, remoteId }, key, extra = {}) {
+  saveSyncKey(gid, key);
+  saveSyncConfig(gid, {
+    v: 1,
+    server,
+    token,
+    remoteId,
+    ...(key ? {} : { plain: true }),
+    rev: 0,
+    lastSyncAt: null,
+    lastError: null,
+    ...extra,
+  });
+}
+
 export async function enableSync(gid, { server, token, plain } = {}) {
   const gym = getGyms().list.find((g) => g.id === gid);
   if (!gym) throw new Error('unknown-gym');
@@ -656,24 +673,9 @@ export async function enableSync(gid, { server, token, plain } = {}) {
   if (!url || !bearer) throw new Error('bad-server');
   if (plain === true && e2eAvailable()) throw new Error('crypto-available');
   if (plain !== true && !e2eAvailable()) throw new Error('no-crypto');
-  if (plain === true) {
-    saveSyncKey(gid, null);
-    saveSyncConfig(gid, {
-      v: 1,
-      server: url,
-      token: bearer,
-      remoteId: gid,
-      plain: true,
-      rev: 0,
-      lastSyncAt: null,
-      lastError: null,
-    });
-  } else {
-    saveSyncKey(gid, { v: 1, pass: generatePassphrase(), salt: bytesToB64(randomBytes(SALT_BYTES)) });
-    saveSyncConfig(gid, {
-      v: 1, server: url, token: bearer, remoteId: gid, rev: 0, lastSyncAt: null, lastError: null,
-    });
-  }
+  const key = plain === true ? null
+    : { v: 1, pass: generatePassphrase(), salt: bytesToB64(randomBytes(SALT_BYTES)) };
+  saveNewSync(gid, { server: url, token: bearer, remoteId: gid }, key);
   return { code: getSyncCode(gid), sync: await syncNow(gid) };
 }
 
@@ -835,25 +837,7 @@ export async function pairWithCode(gid, code, { mode = 'merge' } = {}) {
   // `retire`: the invite this device's own token replaces — syncNow
   // retires it after the first sync that works, and keeps trying
   const retire = own?.retire ? { retire: own.retire } : {};
-  if (plain) {
-    saveSyncKey(target, null);
-    saveSyncConfig(target, {
-      v: 1,
-      server,
-      token,
-      remoteId: gymId,
-      plain: true,
-      rev: 0,
-      lastSyncAt: null,
-      lastError: null,
-      ...retire,
-    });
-  } else {
-    saveSyncKey(target, { v: 1, pass, salt: null });
-    saveSyncConfig(target, {
-      v: 1, server, token, remoteId: gymId, rev: 0, lastSyncAt: null, lastError: null, ...retire,
-    });
-  }
+  saveNewSync(target, { server, token, remoteId: gymId }, plain ? null : { v: 1, pass, salt: null }, retire);
   const sync = await syncNow(target);
   // A refused token is a dead code — most often an invite another device
   // already redeemed, whose token that device then retired. Keep nothing of
@@ -1257,29 +1241,7 @@ export async function adoptRemoteGym(gid, remoteGymId, pass) {
   // remote name wins.
   const newGid = createGym('Synced gym');
   restoreGymEntry({ id: newGid, name: 'Synced gym', updatedAt: 0 });
-  if (isPlain) {
-    saveSyncKey(newGid, null);
-    saveSyncConfig(newGid, {
-      v: 1,
-      server: cfg.server,
-      token: cfg.token,
-      remoteId: remoteGymId,
-      plain: true,
-      rev: 0,
-      lastSyncAt: null,
-      lastError: null,
-    });
-  } else {
-    saveSyncKey(newGid, { v: 1, pass: String(pass).trim(), salt: null });
-    saveSyncConfig(newGid, {
-      v: 1,
-      server: cfg.server,
-      token: cfg.token,
-      remoteId: remoteGymId,
-      rev: 0,
-      lastSyncAt: null,
-      lastError: null,
-    });
-  }
+  saveNewSync(newGid, { server: cfg.server, token: cfg.token, remoteId: remoteGymId },
+    isPlain ? null : { v: 1, pass: String(pass).trim(), salt: null });
   return { gid: newGid, sync: await syncNow(newGid) };
 }
