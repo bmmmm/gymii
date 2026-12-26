@@ -376,6 +376,21 @@ export const stepperField = (label, id, { step, min, value, mode = 'decimal', ki
     </div>
   </div>`;
 
+// A labelled stepper field (Settings, the Gym's cards). The <label for> names
+// the INPUT and sits BESIDE the stepper, never around it: a label wrapping the
+// stepper hands a tap on its text to its first labelable descendant — the "−"
+// button. type=number unless `decimal` (a comma must survive, see
+// stepperField); the ± say what they change.
+export const numberStepper = (label, id, value, { step = 1, min = 1, decimal = false } = {}) => `
+  <div class="field"><label for="${id}">${label}</label>
+    <div class="stepper" data-step="${step}" data-min="${min}">
+      <button type="button" class="step-down" aria-label="Decrease ${label.toLowerCase()}">−</button>
+      <input id="${id}" ${decimal ? 'type="text" inputmode="decimal" autocomplete="off" data-kind="decimal"'
+    : 'type="number" inputmode="numeric"'} value="${esc(value)}">
+      <button type="button" class="step-up" aria-label="Increase ${label.toLowerCase()}">+</button>
+    </div>
+  </div>`;
+
 // An entry's (or machine's) type from its flags: the four set shapes.
 // Bodyweight and assisted share {reps, weight} with strength — weight is
 // ADDED weight or the ASSISTANCE there — so the flag, never the shape, says

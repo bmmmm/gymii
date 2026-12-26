@@ -191,6 +191,17 @@ assert.ok(root.innerHTML.includes('<h2>Sync</h2>'), 'a real gym gets the card');
   renderSettings(root);
 }
 
+// each Settings stepper sits beside its label, never inside it (a tap on the
+// text would press "−"), and its buttons say what they change
+{
+  assert.ok(!/<label[^>]*>(?:(?!<\/label>)[\s\S])*class="stepper"/.test(root.innerHTML),
+    'no label wraps a stepper');
+  for (const name of ['rest timer (seconds)', 'sets per exercise', 'weight step (kg)']) {
+    assert.ok(root.innerHTML.includes(`aria-label="Decrease ${name}"`)
+      && root.innerHTML.includes(`aria-label="Increase ${name}"`), `${name}: both buttons are named`);
+  }
+}
+
 // "Sets per exercise": the default set goal (store's setGoalFor reads it
 // last), a whole number from 1 up, next to the rest timer
 {

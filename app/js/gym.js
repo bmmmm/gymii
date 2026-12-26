@@ -9,7 +9,7 @@ import {
   layoutDiff, applySide, foreignOnly, clone, same,
 } from './layoutdiff.js';
 import {
-  esc, download, twoTapConfirm, keepInView, preserveFocus, machineIcon, fieldValue,
+  esc, download, twoTapConfirm, keepInView, preserveFocus, machineIcon, fieldValue, numberStepper,
 } from './ui.js';
 import {
   drawLayout, usagePayload, findMachineByNum, findItem, fits,
@@ -47,20 +47,6 @@ const DOUBLE_TAP_MS = 450;
 // a double tap — otherwise pushing an item twice in quick succession would
 // lock it again mid-arrangement.
 const TAP_SLOP = 1.5;
-
-// A labelled whole-number stepper. The <label for> names the INPUT and sits
-// BESIDE the stepper, never around it: a label wrapping the stepper hands a
-// tap on its text to its first labelable descendant — the "−" button — so
-// tapping "Floor width" used to shrink the floor. The shape of ui.js's
-// stepperField, as a type=number field; the ± say what they change.
-const numberStepper = (label, id, value, { step = 1, min = 1 } = {}) => `
-  <div class="field"><label for="${id}">${label}</label>
-    <div class="stepper" data-step="${step}" data-min="${min}">
-      <button type="button" class="step-down" aria-label="Decrease ${label.toLowerCase()}">−</button>
-      <input id="${id}" type="number" inputmode="numeric" value="${esc(value)}">
-      <button type="button" class="step-up" aria-label="Increase ${label.toLowerCase()}">+</button>
-    </div>
-  </div>`;
 
 // How far the plan's items reach, in grid units — the floor cannot shrink
 // below it, or a machine past the new edge is drawn off the floor where no

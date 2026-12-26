@@ -16,6 +16,15 @@ test('gym: tapping the Floor width label does not press minus', async ({ page })
   await expect(page.locator('#floor-w')).toBeFocused();
 });
 
+test('settings: tapping a stepper label does not press minus', async ({ page }) => {
+  await page.goto('/#settings');
+  const before = await page.locator('#rest-seconds').inputValue();
+  await page.getByText('Rest timer (seconds)', { exact: true }).click();
+  await page.waitForTimeout(200);
+  await page.locator('#rest-seconds').blur(); // focusing greys the value out
+  expect(await page.locator('#rest-seconds').inputValue()).toBe(before);
+});
+
 test('gym: floor cannot shrink under its machines, hint shows', async ({ page }) => {
   await page.goto('/#gym');
   await page.locator('#map-open').click();

@@ -5,7 +5,7 @@ import {
 } from './store.js';
 import {
   download, esc, twoTapConfirm, keepInView, preserveFocus, fmtDate, fmtTime, fmtAgo,
-  TIMER_SOUNDS, playTimerSound, parseDistance, fieldValue, THEMES, themeOf, applyTheme, cssStr,
+  TIMER_SOUNDS, playTimerSound, parseDistance, fieldValue, THEMES, themeOf, applyTheme, cssStr, numberStepper,
 } from './ui.js';
 import { loadDemoData } from './demo.js';
 import {
@@ -678,20 +678,8 @@ function renderSettingsView(root) {
     <div class="cols"><div class="col">
     <section class="card">
       <h2>Workout</h2>
-      <label class="field"><span>Rest timer (seconds)</span>
-        <div class="stepper" data-step="15" data-min="0">
-          <button type="button" class="step-down" aria-label="decrease">−</button>
-          <input id="rest-seconds" type="number" inputmode="numeric" value="${esc(s.restSeconds)}">
-          <button type="button" class="step-up" aria-label="increase">+</button>
-        </div>
-      </label>
-      <label class="field"><span>Sets per exercise</span>
-        <div class="stepper" data-step="1" data-min="1">
-          <button type="button" class="step-down" aria-label="decrease">−</button>
-          <input id="default-sets" type="number" inputmode="numeric" value="${esc(s.defaultSets)}">
-          <button type="button" class="step-up" aria-label="increase">+</button>
-        </div>
-      </label>
+      ${numberStepper('Rest timer (seconds)', 'rest-seconds', s.restSeconds, { step: 15, min: 0 })}
+      ${numberStepper('Sets per exercise', 'default-sets', s.defaultSets)}
       <p class="muted">How many sets count a machine as done and move "Next" on. A
         machine (or one of its exercises) can keep its own number — on its card in
         the Gym, or with "Keep … sets" under the Sets planned stepper while you train.</p>
@@ -730,14 +718,7 @@ function renderSettingsView(root) {
           <button type="button" class="chip${s.unit === 'lbs' ? ' sel' : ''}" data-unit="lbs">lbs · mi</button>
         </div>
       </div>
-      <label class="field"><span>Weight step (${esc(s.unit)})</span>
-        <div class="stepper" data-step="0.5" data-min="0.5">
-          <button type="button" class="step-down" aria-label="decrease">−</button>
-          <input id="weight-step" type="text" inputmode="decimal" autocomplete="off" data-kind="decimal"
-            value="${esc(s.weightStep)}">
-          <button type="button" class="step-up" aria-label="increase">+</button>
-        </div>
-      </label>
+      ${numberStepper(`Weight step (${esc(s.unit)})`, 'weight-step', s.weightStep, { step: 0.5, min: 0.5, decimal: true })}
     </section>
 
     <section class="card">
