@@ -3,6 +3,7 @@
 // or exercises that no longer exist.
 // Run with: node test/train.test.mjs
 import { failWritesAfter } from './helpers/localstorage.mjs'; // FIRST: installs the stub
+import { stubEl, stubRoot } from './helpers/dom.mjs';
 import { strict as assert } from 'node:assert';
 
 const store = await import(new URL('../app/js/store.js', import.meta.url).href);
@@ -91,35 +92,10 @@ assert.strictEqual(store.getActive().name, undefined, 'unnamed sources start unn
 // scope, throwing for EVERY machine; a bare innerHTML render catches that
 // whole bug class. Stub just enough DOM: renderLog only sets innerHTML and
 // wires listeners via (optionally chained) querySelector.
-const stubEl = () => ({
-  listeners: {},
-  addEventListener(type, fn) { this.listeners[type] = fn; },
-  value: '', innerHTML: '', textContent: '',
-  querySelector: () => stubEl(), querySelectorAll: () => [],
-  // stateful, so twoTapConfirm's arm → confirm cycle works here as it does
-  // in plan.test.mjs
-  classList: (() => {
-    const set = new Set();
-    return {
-      add: (c) => set.add(c),
-      remove: (c) => set.delete(c),
-      toggle: (c) => (set.has(c) ? set.delete(c) : set.add(c)),
-      contains: (c) => set.has(c),
-    };
-  })(),
-  dataset: {}, style: {},
-});
 // Per-id registry so a test can preset input values and capture a
 // specific element's click listener (e.g. #log-set) before invoking it.
 const byId = new Map();
-const root = {
-  innerHTML: '',
-  querySelector(sel) {
-    if (!byId.has(sel)) byId.set(sel, stubEl());
-    return byId.get(sel);
-  },
-  querySelectorAll: () => [],
-};
+const root = stubRoot(byId);
 
 // plain machine: full logging UI
 store.saveActive({

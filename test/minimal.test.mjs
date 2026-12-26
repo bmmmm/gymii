@@ -4,6 +4,7 @@
 // and that the workout it writes stays one the full view can continue.
 // Run with: node test/minimal.test.mjs
 import { mem } from './helpers/localstorage.mjs'; // FIRST: installs the stub
+import { stubEl, stubRoot } from './helpers/dom.mjs';
 import { strict as assert } from 'node:assert';
 
 const store = await import(new URL('../app/js/store.js', import.meta.url).href);
@@ -14,36 +15,9 @@ const MIN = 60 * 1000;
 const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 
-// --- the stub DOM (train.test.mjs's): every selector hands back an element,
-// one per id, so a test can preset a field and capture a listener ---
-const stubEl = () => ({
-  listeners: {},
-  addEventListener(type, fn) { this.listeners[type] = fn; },
-  value: '', innerHTML: '', textContent: '',
-  querySelector: () => stubEl(), querySelectorAll: () => [],
-  classList: (() => {
-    const set = new Set();
-    return {
-      add: (c) => set.add(c), remove: (c) => set.delete(c),
-      toggle: (c, force) => {
-        const on = force ?? !set.has(c);
-        if (on) set.add(c); else set.delete(c);
-        return on;
-      },
-      contains: (c) => set.has(c),
-    };
-  })(),
-  dataset: {}, style: {},
-});
+// stable per selector, so a test can preset a field and capture a listener
 const byId = new Map();
-const root = {
-  innerHTML: '',
-  querySelector(sel) {
-    if (!byId.has(sel)) byId.set(sel, stubEl());
-    return byId.get(sel);
-  },
-  querySelectorAll: () => [],
-};
+const root = stubRoot(byId);
 const el = (sel) => root.querySelector(sel);
 const click = (sel, target = {}) => el(sel).listeners.click({ target: { closest: () => target }, currentTarget: el(sel) });
 const activeSets = (machineId) => store.getActive()?.entries.find((e) => e.machineId === machineId)?.sets ?? [];

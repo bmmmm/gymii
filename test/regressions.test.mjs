@@ -3,6 +3,7 @@
 // Everything here failed before its fix; the comment on a block names the
 // symptom. Run alone: node test/regressions.test.mjs
 import { mem, useStore, failWritesAfter } from './helpers/localstorage.mjs';
+import { deepStubEl } from './helpers/dom.mjs';
 import assert from 'node:assert/strict';
 
 globalThis.window = { addEventListener() {} };
@@ -311,21 +312,6 @@ const plainSync = (gid) => store.saveSyncConfig(gid, {
 
 // ------------------------------------------------------ views (stub DOM)
 
-const stubEl = () => {
-  const kids = new Map();
-  return {
-    innerHTML: '', value: '', textContent: '', disabled: false, hidden: false, dataset: {}, style: {}, listeners: {},
-    addEventListener(t, f) { this.listeners[t] = f; },
-    querySelector(sel) {
-      if (!kids.has(sel)) kids.set(sel, stubEl());
-      return kids.get(sel);
-    },
-    querySelectorAll: () => [],
-    setAttribute() {},
-    getBoundingClientRect: () => ({ width: 358 }),
-    classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
-  };
-};
 const strip = (html) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 
 // train.js: a strength target on a slot whose machine is cardio made a
@@ -335,7 +321,7 @@ const strip = (html) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
   const g = store.newLayout('G');
   g.machines.push(machine('tm', 5, 'Treadmill', { cardio: true }), machine('m1', 1, 'Chest press'));
   store.saveLayout(g);
-  const root = stubEl();
+  const root = deepStubEl();
   const show = (plan, current) => {
     store.saveActive({
       v: 2, id: 'w', startedAt: Date.now(), plan, currentMachineId: current, currentExercise: null, entries: [],
@@ -357,7 +343,7 @@ const strip = (html) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
   const g = store.newLayout('G');
   g.machines.push(machine('a1', 1, 'Chest press'), machine('tm', 4, 'Treadmill', { cardio: true }));
   store.saveLayout(g);
-  const root = stubEl();
+  const root = deepStubEl();
   const tap = (cls, i) => root.querySelector('#plan-items').listeners.click({
     target: { closest: () => ({ classList: { contains: (c) => c === cls }, dataset: { i: String(i) } }) },
   });
@@ -385,7 +371,7 @@ const strip = (html) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
   const day = new Date(2026, 10, 2, 18).getTime();
   store.saveWorkouts([{ id: 'past', startedAt: day, entries: [e] },
     { id: 'live', startedAt: day + 864e5, finishedAt: day + 864e5 + 42 * 60000, entries: [e] }]);
-  const root = stubEl();
+  const root = deepStubEl();
   renderHistory(root, { entry: true });
   root.querySelector('#open-workouts').listeners.click(); // the Workouts screen
   const text = strip(root.querySelector('#workout-list').innerHTML);
@@ -400,7 +386,7 @@ const strip = (html) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
   store.getGyms();
   const s = server();
   globalThis.location = { hash: '#settings' };
-  const root = stubEl();
+  const root = deepStubEl();
   renderSettings(root);
   root.querySelector('#sync-server').value = 'http://sync.test';
   root.querySelector('#sync-token').value = 'tok';
@@ -538,7 +524,7 @@ for (let n = 0; n <= 4; n += 1) {
   assert.deepEqual(['finishedAt' in kept, 'at' in kept.entries[0].sets[0]], [false, false],
     'the other moments are dropped, the record kept');
   store.importData({ app: 'gymii', kind: 'backup', gym: null, workouts: [w('w1', Date.now() - 864e5)], plans: [] });
-  const root = stubEl();
+  const root = deepStubEl();
   renderHistory(root, { entry: true });
   root.querySelector('#open-workouts').listeners.click();
   const html = `${root.innerHTML}${root.querySelector('#workout-list').innerHTML}`;
@@ -561,7 +547,7 @@ for (let n = 0; n <= 4; n += 1) {
     { id: 'w1', startedAt: startedAt - 864e5, finishedAt: startedAt, name: 'Pull', entries },
     { id: 'w2', startedAt, finishedAt: startedAt + 6e5, planId: 'p1', name: 'Push', entries },
   ]);
-  const root = stubEl();
+  const root = deepStubEl();
   const seen = () => [root.innerHTML, root.querySelector('#plan-list').innerHTML].join(' ');
   for (const [go, expected] of [[train.goToHub, ['Tue 8 Sep']], [train.goToPlans, ['last: 8 Sep']],
     [train.goToStart, ['last: 8 Sep']]]) {

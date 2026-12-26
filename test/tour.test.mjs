@@ -7,6 +7,7 @@
 // smoke/tour.spec.mjs.
 // Run with: node test/tour.test.mjs
 import './helpers/localstorage.mjs'; // FIRST: installs the stub
+import { stubRoot } from './helpers/dom.mjs';
 import { strict as assert } from 'node:assert';
 
 const store = await import(new URL('../app/js/store.js', import.meta.url).href);
@@ -14,21 +15,11 @@ const plantext = await import(new URL('../app/js/plantext.js', import.meta.url).
 const { renderTour, TOUR_STEPS } = await import(new URL('../app/js/tour.js', import.meta.url).href);
 const { isFirstRun } = await import(new URL('../app/js/train.js', import.meta.url).href);
 
-const stubEl = () => ({
-  listeners: {},
-  addEventListener(type, fn) { this.listeners[type] = fn; },
-});
 // Per-selector registry, cleared per render so a listener is the CURRENT
 // render's (a stale one would act on a step that is gone).
 const byId = new Map();
-const root = {
-  innerHTML: '',
-  scrollTop: 0,
-  querySelector(sel) {
-    if (!byId.has(sel)) byId.set(sel, stubEl());
-    return byId.get(sel);
-  },
-};
+const root = stubRoot(byId);
+root.scrollTop = 0;
 let exits = 0;
 const onExit = () => { exits++; };
 const render = (opts = {}) => { byId.clear(); renderTour(root, { onExit, ...opts }); };

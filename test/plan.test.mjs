@@ -4,6 +4,7 @@
 // slot progress, and a builder + start-screen render smoke.
 // Run with: node test/plan.test.mjs
 import './helpers/localstorage.mjs'; // FIRST: installs the stub
+import { stubEl, stubRoot } from './helpers/dom.mjs';
 import { strict as assert } from 'node:assert';
 
 const store = await import(new URL('../app/js/store.js', import.meta.url).href);
@@ -128,35 +129,8 @@ store.clearActive();
 
 // --- render smoke: start screen -> builder -> saved plan -> guided flow ---
 
-const stubEl = () => ({
-  listeners: {},
-  addEventListener(type, fn) { this.listeners[type] = fn; },
-  value: '', innerHTML: '', textContent: '',
-  querySelector: () => stubEl(), querySelectorAll: () => [],
-  // stateful so twoTapConfirm's arm/confirm cycle works in tests
-  classList: (() => {
-    const set = new Set();
-    return {
-      add: (c) => set.add(c),
-      remove: (c) => set.delete(c),
-      toggle: (c) => (set.has(c) ? set.delete(c) : set.add(c)),
-      contains: (c) => set.has(c),
-    };
-  })(),
-  dataset: {}, style: {},
-  attrs: {},
-  setAttribute(k, v) { this.attrs[k] = v; },
-  getBoundingClientRect: () => ({ width: 358 }),
-});
 const byId = new Map();
-const root = {
-  innerHTML: '',
-  querySelector(sel) {
-    if (!byId.has(sel)) byId.set(sel, stubEl());
-    return byId.get(sel);
-  },
-  querySelectorAll: () => [],
-};
+const root = stubRoot(byId);
 const fakeClick = (props) => ({ target: { closest: () => props } });
 
 // start screen: empty plans section with the create button (the tab root

@@ -4,6 +4,7 @@
 // replaces its original only after a two-tap confirm.
 // Run with: node test/ai.test.mjs
 import './helpers/localstorage.mjs'; // FIRST: installs the stub
+import { stubRoot } from './helpers/dom.mjs';
 import { strict as assert } from 'node:assert';
 
 const store = await import(new URL('../app/js/store.js', import.meta.url).href);
@@ -260,31 +261,7 @@ store.savePlans([{
   items: [{ machineId: 'm1', exercise: null, target: { sets: 3, reps: 10, weight: 50 } }],
 }]);
 
-// --- DOM stubs: stable per selector, stateful classList for two-tap ---
-
-const classListStub = () => {
-  const set = new Set();
-  return {
-    add: (c) => set.add(c), remove: (c) => set.delete(c),
-    toggle: () => {}, contains: (c) => set.has(c),
-  };
-};
-const stubEl = () => ({
-  innerHTML: '', value: '', textContent: '', dataset: {}, listeners: {},
-  addEventListener(type, fn) { this.listeners[type] = fn; },
-  querySelector: () => stubEl(),
-  querySelectorAll: () => [],
-  classList: classListStub(),
-});
-const byId = new Map();
-const root = {
-  innerHTML: '',
-  querySelector(sel) {
-    if (!byId.has(sel)) byId.set(sel, stubEl());
-    return byId.get(sel);
-  },
-  querySelectorAll: () => [],
-};
+const root = stubRoot();
 
 // an active workout keeps the import on this screen (no builder
 // navigation), which is also the real mid-workout paste-back scenario

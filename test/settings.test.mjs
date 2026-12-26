@@ -6,6 +6,7 @@
 // included) — stubbing the module would only pin the test against itself.
 // Run with: node test/settings.test.mjs
 import './helpers/localstorage.mjs'; // FIRST: installs the stub
+import { deepStubEl, stubRoot } from './helpers/dom.mjs';
 import { strict as assert } from 'node:assert';
 
 // --- the fake blob server (docs/sync-protocol.md): 404 until the first PUT ---
@@ -93,37 +94,10 @@ const { renderSettings, setPendingPairCode, pairCodeFrom } = await import(new UR
 // The stub answers EVERY selector, rendered or not (AGENTS.md), so every
 // assertion below is against the rendered HTML or an element's own state.
 
-const classListStub = () => {
-  const set = new Set();
-  return {
-    add: (c) => set.add(c), remove: (c) => set.delete(c),
-    toggle: () => {}, contains: (c) => set.has(c),
-  };
-};
-const stubEl = () => {
-  // memoised like root's, so a handler attached to a nested element is
-  // still there when the test looks the element up again
-  const kids = new Map();
-  return {
-    innerHTML: '', value: '', textContent: '', disabled: false, dataset: {}, listeners: {},
-    addEventListener(type, fn) { this.listeners[type] = fn; },
-    querySelector(sel) {
-      if (!kids.has(sel)) kids.set(sel, stubEl());
-      return kids.get(sel);
-    },
-    querySelectorAll: () => [],
-    classList: classListStub(),
-  };
-};
+// memoised all the way down, so a handler attached to a nested element is
+// still there when the test looks the element up again
 const byId = new Map();
-const root = {
-  innerHTML: '',
-  querySelector(sel) {
-    if (!byId.has(sel)) byId.set(sel, stubEl());
-    return byId.get(sel);
-  },
-  querySelectorAll: () => [],
-};
+const root = stubRoot(byId, deepStubEl);
 
 // --- fixture: one real gym with a machine and a workout worth keeping ---
 

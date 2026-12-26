@@ -5,6 +5,7 @@
 // machines, edit the date) and logging a workout after the fact.
 // Run with: node test/history.test.mjs
 import { mem } from './helpers/localstorage.mjs'; // FIRST: installs the stub
+import { stubEl, stubRoot } from './helpers/dom.mjs';
 import { strict as assert } from 'node:assert';
 
 const store = await import(new URL('../app/js/store.js', import.meta.url).href);
@@ -47,43 +48,15 @@ store.saveWorkouts([
   },
 ]);
 
-// --- DOM stubs: enough for innerHTML assertions and firing handlers ---
-
-const stubEl = (over = {}) => ({
-  innerHTML: '',
-  value: '',
-  textContent: '',
-  disabled: false,
-  tabIndex: -1,
-  dataset: {},
-  style: {},
-  listeners: {},
-  addEventListener(type, fn) { this.listeners[type] = fn; },
-  setAttribute() {},
-  removeAttribute() {},
-  setPointerCapture() {},
-  querySelector: () => stubEl(),
-  querySelectorAll: () => [],
-  classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
-  ...over,
-});
-
-let byId = new Map();
-const root = {
-  innerHTML: '',
-  scrollTop: 0,
-  // stable per selector, so a handler registered on it can be fired again
-  querySelector(sel) {
-    if (!byId.has(sel)) byId.set(sel, stubEl());
-    return byId.get(sel);
-  },
-  querySelectorAll: () => [],
-};
+// stable per selector, so a handler registered on it can be fired again
+const byId = new Map();
+const root = stubRoot(byId);
+root.scrollTop = 0;
 // the Walking-paths fold is open for the suite (its own block shuts it)
 store.saveSettings({ ...store.getSettings(), historyPathsOpen: true });
-const render = () => { byId = new Map(); renderHistory(root); };
+const render = () => { byId.clear(); renderHistory(root); };
 // a tab tap: app.js passes { entry: true }
-const enter = () => { byId = new Map(); renderHistory(root, { entry: true }); };
+const enter = () => { byId.clear(); renderHistory(root, { entry: true }); };
 
 // The stub hands back EVERY selector, and a stub keeps the listener of a
 // render long gone — so every screen change asserts where it starts and
