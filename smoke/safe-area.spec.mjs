@@ -1,15 +1,10 @@
 import { test, expect } from '@playwright/test';
 
-// TODO.md, "On a real iPhone": "Safe area in standalone" is listed as a
-// check no automation can settle, because a normal navigation always
-// reports env(safe-area-inset-*) as 0 — the note on the entry is that the
-// env(safe-area-inset-top) fix "in a browser can only be checked at inset
-// 0, where it measured the expected 12 px". That's still true for the
-// zero-inset case pinned below, but Chromium has since grown a CDP command,
-// Emulation.setSafeAreaInsetsOverride, that reports a REAL nonzero inset —
-// closing the gap for the CSS math, if not for the full iOS/WebKit,
-// Add-to-Home-Screen round trip (playwright.config.mjs is explicit that
-// this project's WebKit-specific risks stay on the device checklist).
+// A normal navigation always reports env(safe-area-inset-*) as 0, so the
+// zero-inset case is pinned below. CDP's Emulation.setSafeAreaInsetsOverride
+// reports a REAL nonzero inset and covers the CSS math, not the full
+// iOS/WebKit, Add-to-Home-Screen round trip (confirmed on a real iPhone on
+// 2026-11-09).
 //
 // #view's padding is the exact rule the entry is about: calc(12px +
 // env(safe-area-inset-top)) 16px calc(96px + env(safe-area-inset-bottom)).

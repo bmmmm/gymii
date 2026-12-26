@@ -2197,3 +2197,26 @@ dirty for sync on every tap. The "Keep 75 s for #3" link under the
 stepper is the only way it reaches `machine.restSeconds` — and back at
 the app default it DELETES that value instead of pinning it. Neither
 handler re-renders (the + is under the thumb).
+
+## Closed decisions (user)
+
+Settled, so not to be reopened as findings. 2026-10-13:
+
+Unbound items and the muscle filter: fine as is. Template browser filters:
+the library holds one template.
+
+The review leftovers of the 2026-10-13 round are all worked off (2026-10-13m:
+twins via Next / Busy?, editor grips case-insensitive, the open card after a
+foreign change, a red-capable AI-export test, a cut machine left into both
+rooms). Decided: `assistGoal` is per machine and travels in gym templates
+like `restSeconds`; metres and kcal stay out; a machine cut by a wall is
+reached from its floor side; an editor edit beats another device's delete
+(it brings the machine back); busy marks either side of midnight do not
+cluster; a machine entirely outside the outline gets no walk (an editor
+error); two identical blocks (same target) stay one slot. The half-unit
+raster's tolerances (wall ends, slits, 1-unit lanes) are accepted.
+
+2026-11-09, from the real-iPhone checks: the rest tone stays silent while
+the app is in the background and sounds when it is opened again — no
+notification. Whether the camera light stays on after an in-app scan does
+not matter.

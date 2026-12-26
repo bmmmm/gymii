@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { seedDemoGym, startWorkoutAt } from './fixtures.mjs';
 
-// TODO.md, "On a real iPhone": tapping a field pops the keyboard, which
+// Tapping a field on a phone pops the keyboard, which
 // shrinks the VISUAL viewport only — the LAYOUT viewport (innerHeight, and
 // everything getBoundingClientRect measures against) never moves. The
 // contract (initFocusCentering, js/ui.js): once the keyboard has settled,

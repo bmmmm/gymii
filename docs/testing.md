@@ -38,6 +38,8 @@ there would be invisible to a fresh clone, to CI and to cloud agents.
   would take key + value lengths past `n` throws the same error. The helper is deliberately outside the CI glob — neither the
   `helpers/` directory nor the name matches `test/*.test.mjs`, so it never
   runs as a suite of its own.
+  The view tests share their stub DOM the same way, `test/helpers/dom.mjs`
+  (`stubEl`, `stubRoot` for stable per-selector nodes, `deepStubEl`).
   `store` (store roundtrips, outline migration,
   template validation, locker carry-over, sync groundwork: stamps,
   tombstones, v1/v2 backup compat, the refused-write path and
