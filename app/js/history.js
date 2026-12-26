@@ -5,7 +5,7 @@ import {
 } from './store.js';
 import { workoutFromText } from './plantext.js';
 import {
-  esc, fmtDate, fmtDay, fmtTime, workoutTotals, setStr, twoTapConfirm, plural,
+  esc, fmtDate, fmtDay, fmtTime, RANGES, rangeStart, workoutTotals, setStr, twoTapConfirm, plural,
   dateValue, timeValue, machineChain, keepInView, minsBetween, fmtDuration,
   parseDuration, parseDistance, hintHtml, variantStr, fieldValue, keepFocus, fmtMetric, fmtVolume, cssStr,
   entryKind, machineIcon, labelOf,
@@ -260,13 +260,13 @@ const WEEK_MS = 7 * 864e5;
 function periodWeeks(all, range, now = Date.now()) {
   const first = all.reduce((t, w) => Math.min(t, w.startedAt), now);
   const have = Math.max(1, (now - first) / WEEK_MS);
-  return range === 'all' ? have : Math.min(have, (now - rangeFrom(range, now)) / WEEK_MS);
+  return range === 'all' ? have : Math.min(have, (now - rangeStart(range, now)) / WEEK_MS);
 }
 const rate1 = (v) => String(Math.round(v * 10) / 10);
 
 const muscleBodyHtml = ({ all, allMuscles, byName, layout, hints }) => {
   const range = rangeOf(getSettings());
-  const from = rangeFrom(range);
+  const from = rangeStart(range);
   const windowed = byName.filter((w) => w.startedAt >= from);
   const usage = usageByMuscle(windowed, layout);
   const weeks = periodWeeks(all, range);
@@ -497,29 +497,18 @@ const weekCard = {
 // period on top of the page picks the window, the chart's selection the
 // workout shown under it.
 const ROW_LIMIT = 5;
-const RANGES = [['4w', '4 wk'], ['12w', '12 wk'], ['1y', '1 yr'], ['all', 'All']];
 const rangeOf = (s) => (RANGES.some(([k]) => k === s.historyRange) ? s.historyRange : '12w');
 // An assisted machine charts its least ASSIST (lower is stronger) or the
 // reps at it — `settings.historyAssistView`, device-local like the range.
 const ASSIST_VIEWS = [['assist', 'Assist'], ['reps', 'Reps']];
 const assistViewOf = (s) => (s.historyAssistView === 'reps' ? 'reps' : 'assist');
 
-// Where a range starts: -Infinity for 'all'. Shared by the Progress chart
-// and the Muscles card, so "12 wk" is the same twelve weeks on both.
-function rangeFrom(range, now = Date.now()) {
-  if (range === 'all') return -Infinity;
-  const from = new Date(now); // calendar steps, not ms multiples (DST)
-  if (range === '1y') from.setFullYear(from.getFullYear() - 1);
-  else from.setDate(from.getDate() - (range === '4w' ? 28 : 84));
-  return from.getTime();
-}
-
 // The x window: the range back from now, never earlier than the machine's
 // first point. A future-dated back-log stretches it rather than vanishing.
 function domainFor(range, points, now = Date.now()) {
   const first = points[0].t;
   const end = Math.max(now, points[points.length - 1].t);
-  return [Math.max(rangeFrom(range, now), first), end];
+  return [Math.max(rangeStart(range, now), first), end];
 }
 
 // The machine on show: the picked one while the filters still show it,
@@ -574,7 +563,7 @@ function sparkHtml(pts) {
 function progressRowHtml(ctx, [key, m], open, range) {
   const view = seriesView(ctx, key);
   const pts = view.points;
-  const from = rangeFrom(range);
+  const from = rangeStart(range);
   const inWin = pts.filter((p) => p.t >= from);
   const latest = pts[pts.length - 1];
   const sign = view.kind === 'assisted' && !view.reps ? '−' : '';

@@ -8,7 +8,7 @@ import {
 } from './store.js';
 import { planFromImport } from './plantext.js';
 import { openPlanBuilder } from './train.js';
-import { twoTapConfirm, plural, dateValue } from './ui.js';
+import { twoTapConfirm, plural, dateValue, RANGES, rangeStart } from './ui.js';
 
 // The DATA GUIDE: how to read the export and what gymii can take back. It
 // says nothing about what the user wants — that is the question, picked
@@ -62,16 +62,7 @@ const questionText = (q, plans) => (typeof q[2] === 'function' ? q[2](plans[0]?.
 // How much of the log travels — `settings.aiRange`, device-local like
 // History's range and validated the same way. 'all' is the default: leaving
 // workouts out is the user's call, and the count line shows what it saves.
-const RANGES = [['4w', '4 wk'], ['12w', '12 wk'], ['1y', '1 yr'], ['all', 'All']];
 const rangeOf = (s) => (RANGES.some(([k]) => k === s.aiRange) ? s.aiRange : 'all');
-function rangeStart(range, now) {
-  if (range === 'all' || !RANGES.some(([k]) => k === range)) return -Infinity;
-  const from = new Date(now); // calendar steps, not ms multiples (DST)
-  if (range === '1y') from.setFullYear(from.getFullYear() - 1);
-  else from.setDate(from.getDate() - (range === '4w' ? 28 : 84));
-  return from.getTime();
-}
-
 export function renderAi(root) {
   const settings = getSettings();
   const plans = getPlans();

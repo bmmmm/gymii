@@ -247,6 +247,18 @@ export const fmtDay = (ts) => {
   return `${DAY_NAMES[d.getDay()]} ${d.getDate()} ${MONTH_NAMES[d.getMonth()]}`;
 };
 
+// The periods History and the AI export offer, and where one starts:
+// -Infinity for 'all' (and for anything unknown). One definition, so "12 wk"
+// is the same twelve weeks everywhere.
+export const RANGES = [['4w', '4 wk'], ['12w', '12 wk'], ['1y', '1 yr'], ['all', 'All']];
+export function rangeStart(range, now = Date.now()) {
+  if (range === 'all' || !RANGES.some(([k]) => k === range)) return -Infinity;
+  const from = new Date(now); // calendar steps, not ms multiples (DST)
+  if (range === '1y') from.setFullYear(from.getFullYear() - 1);
+  else from.setDate(from.getDate() - (range === '4w' ? 28 : 84));
+  return from.getTime();
+}
+
 export const fmtTime = (ts) =>
   new Date(ts).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 
