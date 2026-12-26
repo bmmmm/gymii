@@ -606,8 +606,7 @@ export function renderGym(root) {
       return;
     }
     if (target.dataset.id === OUTLINE_ID) {
-      // the outline takes the same lock as every item — a tap on the outer
-      // wall used to hand over draggable corners straight away
+      // the outline takes the same lock as every item
       const wasUnlocked = unlockedId === OUTLINE_ID;
       const t = Date.now();
       const dbl = lastTap?.id === OUTLINE_ID && t - lastTap.t < DOUBLE_TAP_MS;
@@ -900,8 +899,8 @@ export function renderGym(root) {
   };
 
   // A wall turns a quarter clockwise around its start: right → down → left
-  // → up. Its corner handle used to be the only way to change direction,
-  // and a short wall on a phone has none (map.js, HANDLE_MIN_ITEM_PX). A
+  // → up. A short wall on a phone has no corner handle to turn it with
+  // (map.js, HANDLE_MIN_ITEM_PX). A
   // turn that would end off the floor is refused rather than shortened —
   // four turns always bring back the wall it started as.
   const turn = () => {
@@ -1639,9 +1638,8 @@ export function renderGym(root) {
       });
       props.querySelector('#map-open').addEventListener('click', () => setMapOpen(true));
       // A tap on the preview opens the PLAN, with the machine it hit
-      // selected (its tools and card under it). It used to swap the page
-      // for that machine's card: the plan the thumb had just tapped
-      // vanished and the view jumped to the top of something else.
+      // selected (its tools and card under it), never swapping the page for
+      // that machine's card.
       previewSvg = props.querySelector('#floor-preview');
       previewSvg?.addEventListener('click', (e) => {
         const id = e.target.closest?.('[data-id]')?.dataset.id;

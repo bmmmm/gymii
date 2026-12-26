@@ -362,9 +362,8 @@ const backupCheck = new Map(); // gid → { at, list | null }
 // One row per device, one action per row: Edit. It unfolds the row into
 // its form — the name (the server keeps it, so a rename reaches every
 // device's list: sync-protocol.md, PATCH /v1/tokens/{hash}) and, for every
-// device but this one, Revoke. Revoke used to sit on the row itself, a
-// thumb's width from nothing in particular; behind Edit it is hidden AND
-// two-tap, which is the rule for a final action here (AGENTS.md).
+// device but this one, Revoke: behind Edit it is hidden AND two-tap, the
+// rule for a final action here (AGENTS.md).
 // `editingDevice` is the unfolded row's hash — module state, because the
 // whole tab re-renders on almost every tap and the form must survive that.
 let editingDevice = null;
@@ -453,9 +452,8 @@ const qrBlock = (code) => {
   }
 };
 // The block is a panel with its own way out: "Done" takes the code off the
-// screen and brings "Pair another device" / "Show sync code" back. Without
-// it the code stayed until some unrelated re-render — the user had to
-// reload the page to get the card back (2026-12-17). The copy answer sits
+// screen and brings "Pair another device" / "Show sync code" back (nothing
+// else re-renders the card on purpose). The copy answer sits
 // directly under the button: the card's status line is above the QR,
 // scrolled away on a phone.
 const codeBlock = (code, plain, withQr) => `

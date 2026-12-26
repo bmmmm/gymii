@@ -1082,12 +1082,10 @@ const entryFor = (active, machineId, exercise = null, grip = null) =>
 const slotCovers = (slot, e) => e.machineId === slot.machineId
   && (!slot.exercise || (e.exercise ?? null) === slot.exercise)
   && (slot.grip == null || (e.grip ?? null) === slot.grip);
-// …except what a NARROWER sibling counts already. ensureSlot grows a
+// …except what a NARROWER sibling counts already (ensureSlot grows a
 // gripless slot next to "Rope" and "V-bar" the moment "no grip" is picked
-// there, and it used to count both siblings' sets: "✓ done" above "No sets
-// logged yet", and every set twice in the target tally. Each entry belongs
-// to the narrowest slot that covers it; a wildcard without such a sibling
-// still counts everything.
+// there). Each entry belongs to the narrowest slot that covers it; a
+// wildcard without such a sibling still counts everything.
 const slotEntries = (active, slot) => {
   const narrower = slot.machineId ? active.plan.filter((p) => broaderThan(slot, p)) : [];
   return active.entries.filter((e) => slotCovers(slot, e) && !narrower.some((p) => slotCovers(p, e)));
@@ -1705,9 +1703,8 @@ export function nearbyAlternative(active, layout, machine, excludeMachineId = nu
 // shorter walk (walksCached, around walls and machines; straight lines
 // between centres without a floor to walk — walkableGrid; no way there
 // sorts last), then the lower number. With no such habit it is null and
-// the log screen shows "Workout overview →": a guess from open muscles and
-// nearness stood here until 2026-12-17 and read as advice it was not (user:
-// "without data, leave it out" — 🎲 on the picker is the place to explore).
+// the log screen shows "Workout overview →", never a guess from open muscles
+// and nearness: without data, leave it out (🎲 on the picker explores).
 // A SUGGESTION, never a plan slot: the tap that takes it grows a `free`
 // slot. Exported for the logic tests.
 const USUAL_MIN = 2; // workouts that walked this way before it counts as a habit
@@ -1871,7 +1868,7 @@ function renderLog(root, layout, active, reveal = null, message = '') {
   const s = getSettings();
   // The history, parsed ONCE per render: the prefill, the grip default,
   // the hints, the assist goal, "finished today" and the Next suggestion
-  // all read this one list (each used to call getWorkouts() itself).
+  // all read this one list.
   const workouts = getWorkouts();
   const plans = getPlans();
   const { exercises, grips, exercise, grip, pickPending, entry, last } = resolveEntry(machine, active, layout, s, workouts);
@@ -1964,7 +1961,7 @@ function renderLog(root, layout, active, reveal = null, message = '') {
   // Where to go next is a question for the moment the work HERE is done
   // (slotDone — the goal met, or one set where there is no goal). Until
   // then the screen names the plan's next stop and nothing else: no
-  // suggestion, no "Busy?", no "Closer:" (user ask 2026-12-17).
+  // suggestion, no "Busy?", no "Closer:".
   const stopDone = !!currentSlot && slotDone(active, currentSlot, layout, s);
   // "Machine settings" folds to one line once every field has a value
   // (prefilled from last time): the line names them, a tap opens the fields
@@ -3000,10 +2997,9 @@ function paintRest() {
   }
 }
 
-// ±15s. Giving a finished timer more time REVIVES it — the overlay lingers
-// ~900ms after the tone, and a tap in that window used to extend a
-// countdown that was already scheduled to close (the extra time was
-// silently thrown away, and the new zero would never have sounded).
+// ±15s. Giving a finished timer more time REVIVES it: the overlay lingers
+// ~900ms after the tone, and the close already scheduled must not swallow
+// the extra time and its new tone.
 function adjustRest(ms) {
   const active = getActive();
   if (!active?.restUntil) return;
