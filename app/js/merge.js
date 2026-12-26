@@ -127,22 +127,6 @@ export function mergeLayout(local, remote, localTomb = {}, remoteTomb = {}) {
   };
 }
 
-// Registry merge. `activeId` is device-local by definition (two devices
-// may look at different gyms at once) — it is never taken from remote,
-// only healed when the merge removed the gym it pointed at. A gym
-// tombstone supersedes everything under that gym's namespace; callers
-// drop the scoped keys, no per-item tombstones needed inside.
-export function mergeGyms(local, remote) {
-  const { items, tombstones, changed } = mergeById(
-    local.list ?? [], remote.list ?? [], local.deleted ?? [], remote.deleted ?? []);
-  const merged = { ...local, list: items };
-  if (tombstones.length) merged.deleted = tombstones;
-  if (!merged.list.some((p) => p.id === merged.activeId)) {
-    merged.activeId = merged.list[0]?.id ?? null;
-  }
-  return { merged, changed: changed || merged.activeId !== local.activeId };
-}
-
 // Settings split by FIELD, not by storage key: user-scoped preferences
 // follow the newer side, device-scoped ones (map/timer/battery behavior)
 // never leave the device. `aiPrompt` is crafted content, not a device

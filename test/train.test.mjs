@@ -3146,14 +3146,13 @@ const withPicker = (fn) => {
     { id: 'h3', startedAt: Date.now() - 864e5, entries: [e('ro', 'V-bar', 40), e('as', null, 15)] },
   ];
   store.saveWorkouts(hist);
-  const { lastEntryIn, lastGripIn } = store;
+  const { lastEntryIn } = store;
   const ws = store.getWorkouts();
   for (const [ex, grip, anyGrip] of [[null, null, false], [null, null, true], [null, 'Rope', false], [null, 'Rope', true],
     [null, 'Gone', true], ['Nope', null, true]]) {
     for (const id of ['ro', 'as', 'zz']) {
       assert.deepEqual(lastEntryIn(ws, id, ex, grip, { anyGrip }), store.lastEntryFor(id, ex, grip, { anyGrip }),
         `lastEntryIn = store.lastEntryFor (${id}, ${ex}, ${grip}, ${anyGrip})`);
-      assert.equal(lastGripIn(ws, id, ex), store.lastGripFor(id, ex), `lastGripIn = store.lastGripFor (${id}, ${ex})`);
     }
   }
   const reads = () => {

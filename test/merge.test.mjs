@@ -4,7 +4,7 @@
 // Run with: node test/merge.test.mjs
 import { strict as assert } from 'node:assert';
 import {
-  stamp, mergeById, mergeWorkouts, mergePlans, mergeLayout, mergeGyms,
+  stamp, mergeById, mergeWorkouts, mergePlans, mergeLayout,
   mergeSettings,
 } from '../app/js/merge.js';
 
@@ -162,22 +162,6 @@ const gymWith = (machines, extra = {}) => ({
   const stale = mergeSettings(local, { ...remote, updatedAt: 0 });
   assert.equal(stale.merged.unit, 'kg', '17: an older remote changes nothing');
   assert.equal(stale.changed, false);
-}
-
-// (18) gyms: tombstoned gym stays dead, activeId is device-local
-{
-  const local = { v: 1, list: [{ id: 'p1', name: 'Home', updatedAt: 1 }], activeId: 'p1' };
-  const remote = {
-    v: 1, list: [{ id: 'p2', name: 'Hotel', updatedAt: 2 }], activeId: 'p2',
-    deleted: [{ id: 'p1', at: 5 }],
-  };
-  const r = mergeGyms(local, remote);
-  assert.deepEqual(r.merged.list.map((p) => p.id), ['p2'], '18: the delete travels');
-  assert.equal(r.merged.activeId, 'p2', '18: activeId healed to a live gym, not taken from remote');
-  const keep = mergeGyms(
-    { v: 1, list: [{ id: 'p1', name: 'Home', updatedAt: 1 }, { id: 'p3', name: 'B', updatedAt: 1 }], activeId: 'p3' },
-    { v: 1, list: [{ id: 'p1', name: 'Home', updatedAt: 1 }], activeId: 'p1' });
-  assert.equal(keep.merged.activeId, 'p3', '18: a live local activeId is never touched');
 }
 
 // mergeById is the shared engine — one direct sanity check that tombstones

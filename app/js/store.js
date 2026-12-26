@@ -807,9 +807,6 @@ function newestAnyGrip(workouts, machineId, exercise) {
 
 // The grip last trained at (machine, exercise), whatever it was — the log
 // screen's default when no plan slot names one. null when none was.
-export function lastGripFor(machineId, exercise = null) {
-  return lastGripIn(getWorkouts(), machineId, exercise);
-}
 export function lastGripIn(workouts, machineId, exercise = null) {
   return newestAnyGrip(workouts, machineId, exercise)?.grip ?? null;
 }

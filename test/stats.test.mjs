@@ -762,25 +762,26 @@ const find = (ws, kind, { layout = LAYOUT, settings = KG, plans = [] } = {}) => 
   assert.equal(find(weeks(4), 'muscle-volume', { layout: L5 }), undefined, 'four are 2: exactly half, quiet');
 }
 
-// --- walkLength: A* on the floor, around walls and machines ---
+// --- walksFrom: A* on the floor, around walls and machines ---
+const walkLength = (layout, from, to) => stats.walksFrom(layout, from, [to]).get(to.id);
 {
   const box = (id, x, y, w = 2, h = 2) => ({ id, num: 1, label: id, x, y, w, h, settingsFields: [] });
   const floor = (machines, shapes = [], outline = []) => ({ grid: { w: 20, h: 10 }, outline, machines, shapes });
   const a = box('a', 1, 4);
   const b = box('b', 15, 4);
-  const open = stats.walkLength(floor([a, b]), a, b);
+  const open = walkLength(floor([a, b]), a, b);
   assert.equal(open, 14, 'open floor: the straight line, centre to centre');
   const wall = { id: 'w', kind: 'line', x: 10, y: 0, w: 0, h: 8 };
-  const around = stats.walkLength(floor([a, b], [wall]), a, b);
+  const around = walkLength(floor([a, b], [wall]), a, b);
   assert.ok(around > open + 2, `a wall in between is walked around (${around.toFixed(1)} > 14)`);
   const block = box('c', 6, -1, 2, 12); // a machine across the whole floor
-  assert.equal(stats.walkLength(floor([a, b, block]), a, b), null, 'no way through: null');
+  assert.equal(walkLength(floor([a, b, block]), a, b), null, 'no way through: null');
   const thin = box('t', 6, -1, 1, 12); // one unit thin: every node beside it is free, the step across is not
-  assert.equal(stats.walkLength(floor([a, b, thin]), a, b), null, 'no stepping through a thin machine');
+  assert.equal(walkLength(floor([a, b, thin]), a, b), null, 'no stepping through a thin machine');
   const offGrid = { id: 'w2', kind: 'line', x: 10.5, y: 0, w: 0, h: 8 }; // between the grid points
-  assert.ok(stats.walkLength(floor([a, b], [offGrid]), a, b) > open + 2, 'a wall between the grid points is no gap');
+  assert.ok(walkLength(floor([a, b], [offGrid]), a, b) > open + 2, 'a wall between the grid points is no gap');
   const slanted = { id: 'w3', kind: 'line', x: 10.3, y: 0, w: 0.5, h: 8 }; // crosses steps between the half-grid points
-  assert.ok(stats.walkLength(floor([a, b], [slanted]), a, b) > open + 2, 'a slanted wall is walked around too');
+  assert.ok(walkLength(floor([a, b], [slanted]), a, b) > open + 2, 'a slanted wall is walked around too');
   // a machine flush against a wall is not reached from the wall's other side
   {
     const two = (shapes) => ({ grid: { w: 20, h: 20 }, outline: [], shapes,
@@ -788,64 +789,64 @@ const find = (ws, kind, { layout = LAYOUT, settings = KG, plans = [] } = {}) => 
     const partition = { id: 'p', kind: 'line', x: 0, y: 10, w: 20, h: 0 };
     const F = box('F', 5, 6);
     const T = box('T', 5, 10);
-    assert.equal(stats.walkLength(two([partition]), F, T), null, 'no door anywhere: unreachable, not "4 away"');
+    assert.equal(walkLength(two([partition]), F, T), null, 'no door anywhere: unreachable, not "4 away"');
     const above = box('A', 5, 8); // flush ABOVE the partition, walked to from below
     const below = box('B', 5, 12);
-    assert.equal(stats.walkLength({ grid: { w: 20, h: 20 }, outline: [], shapes: [partition], machines: [above, below] },
+    assert.equal(walkLength({ grid: { w: 20, h: 20 }, outline: [], shapes: [partition], machines: [above, below] },
       below, above), null, 'nor from the other side');
     const farDoor = { id: 'fd', kind: 'fixture', fixture: 'door', x: 16.8, y: 9.4, w: 2.4, h: 1.2 };
-    const viaDoor = stats.walkLength(two([partition, farDoor]), F, T);
+    const viaDoor = walkLength(two([partition, farDoor]), F, T);
     assert.ok(viaDoor > 15, `through the door at the far end: the long way (${viaDoor?.toFixed(1)})`);
     const mirror = { id: 'mi', kind: 'fixture', fixture: 'mirror', x: 3, y: 8.5, w: 6, h: 1 };
-    const shortcut = stats.walkLength({ grid: { w: 20, h: 20 }, outline: [], shapes: [mirror],
+    const shortcut = walkLength({ grid: { w: 20, h: 20 }, outline: [], shapes: [mirror],
       machines: [box('F', 5, 6), box('T', 5, 9.5)] }, F, { ...T, y: 9.5 });
     assert.ok(shortcut > 5, `a mirror flush against it is walked around (${shortcut?.toFixed(1)})`);
     // the two checks of the last step, one at a time: a wall between the
     // half-grid points, and a solid too thin to block the ring point itself
     const offGridWall = { id: 'p2', kind: 'line', x: -1, y: 10.2, w: 22, h: 0 }; // past both edges: no way round its ends
     const T2 = { ...T, y: 10.2 };
-    assert.equal(stats.walkLength({ grid: { w: 20, h: 20 }, outline: [], shapes: [offGridWall], machines: [F, T2] }, F, T2),
+    assert.equal(walkLength({ grid: { w: 20, h: 20 }, outline: [], shapes: [offGridWall], machines: [F, T2] }, F, T2),
       null, 'a wall off the half grid: not reached through it');
     const thin = { id: 'th', kind: 'fixture', fixture: 'mirror', x: 3, y: 9.25, w: 6, h: 0.5 };
-    const around = stats.walkLength({ grid: { w: 20, h: 20 }, outline: [], shapes: [thin], machines: [F, T] }, F, T);
+    const around = walkLength({ grid: { w: 20, h: 20 }, outline: [], shapes: [thin], machines: [F, T] }, F, T);
     assert.ok(around > 5, `a thin mirror in front of it: reached from the side (${around?.toFixed(1)})`);
     // the outline is no wall segment: a slit of it between the two is read off the raster
     const slit = [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 20 }, { x: 0, y: 20 },
       { x: 0, y: 9.6 }, { x: 15, y: 9.6 }, { x: 15, y: 9.4 }, { x: 0, y: 9.4 }];
-    const roundSlit = stats.walkLength({ grid: { w: 20, h: 20 }, outline: slit, shapes: [], machines: [F, T] }, F, T);
+    const roundSlit = walkLength({ grid: { w: 20, h: 20 }, outline: slit, shapes: [], machines: [F, T] }, F, T);
     assert.ok(roundSlit > 15, `a slit of the outline in front of it: walked round its end (${roundSlit?.toFixed(1)})`);
     // only the step up to the target's box counts: beyond it lies the machine itself
     const cut = { id: 'cw', kind: 'line', x: 0, y: 10.5, w: 20, h: 0 };
-    assert.equal(stats.walkLength({ grid: { w: 20, h: 20 }, outline: [], shapes: [cut], machines: [F, T] }, F, T), 4,
+    assert.equal(walkLength({ grid: { w: 20, h: 20 }, outline: [], shapes: [cut], machines: [F, T] }, F, T), 4,
       'a wall drawn through a machine: reached from the side it is walked to');
     const T3 = box('T', 5, 10, 2, 3);
     const short = [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 11 }, { x: 0, y: 11 }];
-    assert.equal(stats.walkLength({ grid: { w: 20, h: 20 }, outline: short, shapes: [], machines: [F, T3] }, F, T3), 4.5,
+    assert.equal(walkLength({ grid: { w: 20, h: 20 }, outline: short, shapes: [], machines: [F, T3] }, F, T3), 4.5,
       'a machine whose centre lies past the outline: reached from the floor');
     const L = box('L', 3, 6);
     const R = box('R', 5, 6);
-    assert.equal(stats.walkLength({ grid: { w: 20, h: 20 }, outline: [], shapes: [], machines: [L, R] }, L, R), 2,
+    assert.equal(walkLength({ grid: { w: 20, h: 20 }, outline: [], shapes: [], machines: [L, R] }, L, R), 2,
       'flush neighbours: the step from inside the start machine is clear');
     const off = box('O', 5.3, 6); // off the grid: the step's last sample rounds into the target itself
-    const walked = stats.walkLength({ grid: { w: 20, h: 20 }, outline: [], shapes: [], machines: [box('S', 1, 6), off] },
+    const walked = walkLength({ grid: { w: 20, h: 20 }, outline: [], shapes: [], machines: [box('S', 1, 6), off] },
       box('S', 1, 6), off);
     assert.ok(Math.abs(walked - 4.3) < 1e-9, `the target's own box is no obstacle (${walked})`);
     // a file's machine of absurd size costs no more than its ring on the grid
     const huge = { id: 'H', x: -1e8, y: 12, w: 1e8 + 4, h: 3 };
     const t0 = performance.now();
-    stats.walkLength({ grid: { w: 20, h: 20 }, outline: [], shapes: [], machines: [F, huge] }, F, huge);
+    walkLength({ grid: { w: 20, h: 20 }, outline: [], shapes: [], machines: [F, huge] }, F, huge);
     assert.ok(performance.now() - t0 < 1000, `a huge machine: no hang (${(performance.now() - t0).toFixed(0)} ms)`);
   }
   // a grid only a file could carry is no floor to walk — never a crash
-  assert.equal(stats.walkLength({ grid: { w: -40, h: 30 }, outline: [], shapes: [], machines: [a, b] }, a, b), null,
+  assert.equal(walkLength({ grid: { w: -40, h: 30 }, outline: [], shapes: [], machines: [a, b] }, a, b), null,
     'a negative grid: no walk');
   assert.equal(stats.walkableGrid({ grid: { w: 4000, h: 30 } }), false, 'nor a huge one');
   const room = [{ x: 0, y: 0 }, { x: 12, y: 0 }, { x: 12, y: 10 }, { x: 0, y: 10 }];
-  assert.equal(stats.walkLength(floor([a, b], [], room), a, b), null, 'a machine outside the outline: unreachable');
+  assert.equal(walkLength(floor([a, b], [], room), a, b), null, 'a machine outside the outline: unreachable');
   // machines placed flush (the editor allows edge-to-edge) are a barrier, not a corridor
-  assert.equal(stats.walkLength(floor([a, b, box('f1', 6, -1, 2, 6), box('f2', 6, 5, 2, 6)]), a, b), null,
+  assert.equal(walkLength(floor([a, b, box('f1', 6, -1, 2, 6), box('f2', 6, 5, 2, 6)]), a, b), null,
     'two flush machines across the floor: no way along their seam');
-  assert.equal(stats.walkLength(floor([a, b, box('c1', 6, -1, 2, 6), box('c2', 8, 5, 2, 6)]), a, b), null,
+  assert.equal(walkLength(floor([a, b, box('c1', 6, -1, 2, 6), box('c2', 8, 5, 2, 6)]), a, b), null,
     'two machines touching at a corner: no squeezing through the corner');
   {
     // a row flush against the outer wall at both ends: the wall is no lane
@@ -854,22 +855,22 @@ const find = (ws, kind, { layout = LAYOUT, settings = KG, plans = [] } = {}) => 
     const row = [box('r1', 8, 0, 4, 10), box('r2', 8, 10, 4, 10)];
     const sq = [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 20 }, { x: 0, y: 20 }];
     for (const outline of [sq, []]) {
-      assert.equal(stats.walkLength({ grid: { w: 20, h: 20 }, outline, shapes: [], machines: [F, T, ...row] }, F, T), null,
+      assert.equal(walkLength({ grid: { w: 20, h: 20 }, outline, shapes: [], machines: [F, T, ...row] }, F, T), null,
         `a row wall to wall: no walking along the ${outline.length ? 'outline' : "grid's edge"}`);
     }
   }
   // a door in an interior wall opens it
   const fullWall = { id: 'fw', kind: 'line', x: 10, y: 0, w: 0, h: 10 };
-  assert.equal(stats.walkLength(floor([a, b], [fullWall]), a, b), null, 'a wall across the floor: no way');
+  assert.equal(walkLength(floor([a, b], [fullWall]), a, b), null, 'a wall across the floor: no way');
   const door = { id: 'dr', kind: 'fixture', fixture: 'door', x: 8.8, y: 4.4, w: 2.4, h: 1.2, rot: 90 };
-  const through = stats.walkLength(floor([a, b], [fullWall, door]), a, b);
+  const through = walkLength(floor([a, b], [fullWall, door]), a, b);
   assert.ok(through != null && through < open + 1, `a door in it: straight through (${through})`);
   const lockers = { id: 'l', kind: 'fixture', fixture: 'locker', x: 6, y: 3, w: 2, h: 4 };
-  assert.ok(stats.walkLength(floor([a, b], [lockers]), a, b) > open, 'a solid fixture in the way costs a detour');
+  assert.ok(walkLength(floor([a, b], [lockers]), a, b) > open, 'a solid fixture in the way costs a detour');
   const doorPiece = { id: 'd', kind: 'fixture', fixture: 'door', x: 6, y: 3, w: 2, h: 4 };
-  assert.equal(stats.walkLength(floor([a, b], [doorPiece]), a, b), open, 'a wall piece (door) is no obstacle itself');
+  assert.equal(walkLength(floor([a, b], [doorPiece]), a, b), open, 'a wall piece (door) is no obstacle itself');
   const offGridMachine = box('x', 30, 4); // left beyond a floor that was shrunk
-  assert.equal(stats.walkLength(floor([a, offGridMachine]), a, offGridMachine), null, 'a machine off the grid: null, no flood');
+  assert.equal(walkLength(floor([a, offGridMachine]), a, offGridMachine), null, 'a machine off the grid: null, no flood');
   // ring points tied on the flood distance: the shorter step to the centre
   // wins, never the heap's order — so a floor and its mirror image agree.
   // Around the obstacle, (8, 3) and (8, 5) are both 4 + √2 from the start;
@@ -879,7 +880,7 @@ const find = (ws, kind, { layout = LAYOUT, settings = KG, plans = [] } = {}) => 
       const f = (m) => (flip ? { ...m, y: 9 - m.y - m.h } : m);
       const F = f(box('F', 2, 3));
       const T = f(box('T', 9, 1, 2, 3));
-      return stats.walkLength({ grid: { w: 13, h: 9 }, outline: [], shapes: [], machines: [F, T, f(box('o', 7, 3, 1, 2))] }, F, T);
+      return walkLength({ grid: { w: 13, h: 9 }, outline: [], shapes: [], machines: [F, T, f(box('o', 7, 3, 1, 2))] }, F, T);
     };
     const best = 4 + Math.SQRT2 + Math.hypot(2, 0.5);
     assert.ok(Math.abs(tie(false) - best) < 1e-9, `a tie takes the shorter step (${tie(false)})`);
@@ -888,7 +889,7 @@ const find = (ws, kind, { layout = LAYOUT, settings = KG, plans = [] } = {}) => 
     // ring point while the tie is still open — the answer stands
     const end = box('E', 6.5, 0.5, 1, 1);
     const start = box('S', 0.5, 0.5, 1, 1);
-    assert.equal(stats.walkLength({ grid: { w: 8, h: 2 }, outline: [], shapes: [], machines: [start, end] }, start, end), 6,
+    assert.equal(walkLength({ grid: { w: 8, h: 2 }, outline: [], shapes: [], machines: [start, end] }, start, end), 6,
       'a dead end: still answered');
   }
   // a target listed twice is one target: the flood still stops as soon as it
@@ -915,25 +916,25 @@ const find = (ws, kind, { layout = LAYOUT, settings = KG, plans = [] } = {}) => 
     const up = box('U', 5, 9, 2, 1); // centre (6, 9.5) rounds to (6, 10): on the partition
     const down = box('D', 5, 12);
     const rooms = (shapes) => ({ grid: { w: 20, h: 20 }, outline: [], shapes, machines: [up, down] });
-    assert.deepEqual([stats.walkLength(rooms([across]), up, down), stats.walkLength(rooms([across]), down, up)], [null, null],
+    assert.deepEqual([walkLength(rooms([across]), up, down), walkLength(rooms([across]), down, up)], [null, null],
       'flush above a partition: no walk through it, either way');
     const door = { id: 'd', kind: 'fixture', fixture: 'door', x: 16.8, y: 9.4, w: 2.4, h: 1.2 };
-    const there = stats.walkLength(rooms([across, door]), up, down);
-    assert.ok(there > 20 && there === stats.walkLength(rooms([across, door]), down, up),
+    const there = walkLength(rooms([across, door]), up, down);
+    assert.ok(there > 20 && there === walkLength(rooms([across, door]), down, up),
       `through the door at the far end, the same walk both ways (${there})`);
     const left = box('L', 9, 5, 1, 2); // centre (9.5, 6) rounds to (10, 6): on the partition
     const right = box('R', 12, 5);
     const side = { grid: { w: 20, h: 20 }, outline: [], shapes: [{ id: 'q', kind: 'line', x: 10, y: -1, w: 0, h: 22 }], machines: [left, right] };
-    assert.equal(stats.walkLength(side, left, right), null, 'flush left of a partition: no walk through it');
+    assert.equal(walkLength(side, left, right), null, 'flush left of a partition: no walk through it');
     const F = box('F', 5, 6);
     const past = box('T', 5, 10, 2, 3); // centre (6, 11.5) lies past the outline
     const short = { grid: { w: 20, h: 20 }, outline: [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 11 }, { x: 0, y: 11 }],
       shapes: [], machines: [F, past] };
-    assert.deepEqual([stats.walkLength(short, past, F), stats.walkLength(short, F, past)], [4.5, 4.5],
+    assert.deepEqual([walkLength(short, past, F), walkLength(short, F, past)], [4.5, 4.5],
       'a machine reaching past the outline is left from the floor, as it is reached — not walled in');
     const edge = box('E', 5, 19, 2, 1); // flush against the grid's edge: rounds onto the rim
     const rim = { grid: { w: 20, h: 20 }, outline: [], shapes: [], machines: [F, edge] };
-    assert.equal(stats.walkLength(rim, edge, F), stats.walkLength(rim, F, edge), 'a machine on the rim walks the same both ways');
+    assert.equal(walkLength(rim, edge, F), walkLength(rim, F, edge), 'a machine on the rim walks the same both ways');
     // a machine a doorless partition cuts through is reached from both rooms,
     // so it is left into both — not only into its centre's room
     const wallX = { id: 'x', kind: 'line', x: 10, y: -1, w: 0, h: 22 };
@@ -941,16 +942,16 @@ const find = (ws, kind, { layout = LAYOUT, settings = KG, plans = [] } = {}) => 
     const Lm = box('Lm', 2, 8);
     const Rm = box('Rm', 15, 8);
     const cut = { grid: { w: 20, h: 20 }, outline: [], shapes: [wallX], machines: [M, Lm, Rm] };
-    const legs = [[M, Lm], [Lm, M], [M, Rm], [Rm, M]].map(([a, b]) => stats.walkLength(cut, a, b));
+    const legs = [[M, Lm], [Lm, M], [M, Rm], [Rm, M]].map(([a, b]) => walkLength(cut, a, b));
     assert.ok(legs.every((d) => d != null), `a cut machine walks to and from both rooms (${legs.map((d) => d?.toFixed(2))})`);
-    assert.equal(stats.walkLength(cut, Lm, Rm), null, 'the rooms themselves stay apart');
+    assert.equal(walkLength(cut, Lm, Rm), null, 'the rooms themselves stay apart');
     // a true centre exactly ON a (diagonal) wall: no ring point is "cut" from
     // it, so it is no good centre — the whole ring starts, both sides
     const diag = { id: 'g', kind: 'line', x: -2, y: -3, w: 24, h: 12 };
     const On = box('On', 8, 1, 2, 3); // centre (9, 2.5) lies on the wall
     const Bo = box('Bo', 15, 0);
     const slope = { grid: { w: 20, h: 20 }, outline: [], shapes: [diag], machines: [On, Bo] };
-    const both = [stats.walkLength(slope, On, Bo), stats.walkLength(slope, Bo, On)];
+    const both = [walkLength(slope, On, Bo), walkLength(slope, Bo, On)];
     assert.ok(both.every((d) => d != null), `a centre on a wall walks both ways (${both})`);
     // a straight step that touches a wall's END exactly: the ring point
     // (19, 8) steps to Ed's centre through (18.5, 7.5), where a diagonal
@@ -962,7 +963,7 @@ const find = (ws, kind, { layout = LAYOUT, settings = KG, plans = [] } = {}) => 
     const Ed = box('Ed', 16, 6, 3.5, 1.5); // centre (17.75, 6.75)
     const Lo = box('Lo', 0.5, 13.6, 1.2, 1.1); // the other side of the partition
     const graze = { grid: { w: 20, h: 17 }, outline: [], shapes: [stub], machines: [Ed, Lo] };
-    const pastEnd = [stats.walkLength(graze, Ed, Lo), stats.walkLength(graze, Lo, Ed)];
+    const pastEnd = [walkLength(graze, Ed, Lo), walkLength(graze, Lo, Ed)];
     assert.ok(pastEnd.every((d) => d != null), `a machine at a wall's end is reached and left past it (${pastEnd.map((d) => d?.toFixed(2))})`);
     // …but a JOINT of two segments is a wall: a doorless room drawn as four
     // walls with a machine flush in its corner, and a partition drawn in two
@@ -974,14 +975,14 @@ const find = (ws, kind, { layout = LAYOUT, settings = KG, plans = [] } = {}) => 
     const In = box('In', 10, 10); // flush in the room's corner
     const Out = box('Out', 2, 2);
     const room = { grid: { w: 30, h: 30 }, outline: [], shapes: roomWalls, machines: [In, Out] };
-    assert.equal(stats.walkLength(room, Out, In), null, 'no walk into a doorless room through its corner');
-    assert.equal(stats.walkLength(room, In, Out), null, 'nor out of it');
+    assert.equal(walkLength(room, Out, In), null, 'no walk into a doorless room through its corner');
+    assert.equal(walkLength(room, In, Out), null, 'nor out of it');
     const strokes = [{ id: 'p1', kind: 'line', x: -1, y: 10, w: 11, h: 0 }, { id: 'p2', kind: 'line', x: 10, y: 10, w: 11, h: 0 }];
     const Un = box('Un', 9, 10); // flush under the joint at (10, 10)
     const Ov = box('Ov', 9, 2);
     const twoStrokes = { grid: { w: 20, h: 20 }, outline: [], shapes: strokes, machines: [Un, Ov] };
-    assert.equal(stats.walkLength(twoStrokes, Ov, Un), null, 'no walk through the joint of a partition drawn in two strokes');
-    assert.equal(stats.walkLength(twoStrokes, Un, Ov), null, 'either way');
+    assert.equal(walkLength(twoStrokes, Ov, Un), null, 'no walk through the joint of a partition drawn in two strokes');
+    assert.equal(walkLength(twoStrokes, Un, Ov), null, 'either way');
   }
   // …and a fuzz against an exact rule: a doorless partition past both edges
   // splits the floor in two rooms, so no walk joins machines on different

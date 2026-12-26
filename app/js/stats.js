@@ -563,13 +563,11 @@ export function walksFrom(layout, from, targets) {
   return out;
 }
 
-export const walkLength = (layout, from, to) => (to ? walksFrom(layout, from, [to]).get(to.id) : null);
-
 // The next-machine recommender (user decisions 2026-10-13): among the open
 // stops of a workout, the one worth walking to instead of the plan's
 // "Next" — said only when it saves at least 30 % of the walk and is not
 // usually busy at this hour (nor marked busy in this workout). Score = walk
-// (grid units, walkLength) × 1.25 when it trains a muscle of the machine
+// (grid units) × 1.25 when it trains a muscle of the machine
 // just left (recovery; primary or secondary on either side), plus half a
 // unit per place in the plan (its order is a bonus, never overruled for a
 // step). Only stops under the 30 % line compete, so a far one can never

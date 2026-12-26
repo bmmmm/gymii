@@ -1065,8 +1065,8 @@ assert.deepEqual(movedBare, { id: 'wn', startedAt: -5, entries: [] },
   assert.equal(store.lastEntryFor('ct', 'Pushdown').sets[0].weight, 20,
     'no grip prefills from a gripless entry — old data keeps its prefill');
   assert.strictEqual(store.lastEntryFor('ct', 'Pushdown', 'Single handle'), null, 'a grip never trained has none');
-  assert.equal(store.lastGripFor('ct', 'Pushdown'), 'V-bar', 'the last grip trained, whichever it was');
-  assert.strictEqual(store.lastGripFor('ct', 'Face pull'), null, 'nothing trained: null');
+  assert.equal(store.lastGripIn(store.getWorkouts(), 'ct', 'Pushdown'), 'V-bar', 'the last grip trained, whichever it was');
+  assert.strictEqual(store.lastGripIn(store.getWorkouts(), 'ct', 'Face pull'), null, 'nothing trained: null');
   assert.equal(store.newEntry({ id: 'ct', num: 9, label: 'Cable tower', settingsFields: [] }, 'Pushdown', [], 'Rope').grip,
     'Rope', 'newEntry snapshots the grip');
   assert.equal('grip' in store.newEntry({ id: 'ct', num: 9, label: 'Cable tower', settingsFields: [] }, 'Pushdown'), false,

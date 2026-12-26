@@ -163,8 +163,8 @@ gripless series and keeps its prefill) — with `{ anyGrip }` (passed by
 the log screen and the builder's target seed when the machine has NO
 grips left) a gripless lookup that finds nothing falls back to the
 newest entry of (machine, exercise) under any grip, so clearing a
-machine's grips does not reset its prefill to the default; `lastGripFor(machineId,
-exercise)` returns the grip last trained there, and `seriesKey()` is its
+machine's grips does not reset its prefill to the default; `lastGripIn(workouts,
+machineId, exercise)` returns the grip last trained there, and `seriesKey()` is its
 one string form (a JSON triple — History's chip and heatmap keys).
 Readers write `m.grips ?? []`; `getLayout` heals nothing here.
 Other lazy migrations live in `getLayout()` (outline, meta).
@@ -1181,8 +1181,8 @@ reaching across midnight into the next weekday) — full width, not inside the h
 would squeeze the text — the rest overlay the rest hint, a plan row "· reorder?" when its
 builder has a route hint (`planListCard`). `renderLog` reads the history
 ONCE per render and hands that list down — the prefill and grip default
-(store's `lastEntryIn`/`lastGripIn` — the walks behind `lastEntryFor`/
-`lastGripFor`, over a list already read), the hints,
+(store's `lastEntryIn` — the walk behind `lastEntryFor` — and
+`lastGripIn`, both over a list already read), the hints,
 the assist goal, `finishedToday` and `suggestNext`; a test counts the
 storage reads. `active.plan` is a list of slots
 `{machineId, exercise|null, grip?, target?}` (null = whole machine; no
@@ -1198,7 +1198,7 @@ set of its own is idle like an idle free slot: no "Next" stop, no goal in
 the tally. The log screen's slot is the exact triple, else the
 gripless slot of that exercise, else the machine's first. The grip on
 screen is `active.currentGrip`: absent = unresolved (resolveEntry takes
-the first open slot here that names a grip, else `lastGripFor`, as long
+the first open slot here that names a grip, else `lastGripIn`, as long
 as the machine still offers it), null = deliberately none (the chosen
 chip tapped again), dies with the workout via `finishWorkout`'s
 allow-list. A grip the plan does not cover grows a slot after its
