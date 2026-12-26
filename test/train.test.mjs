@@ -2271,6 +2271,22 @@ const withPicker = (fn) => {
   store.saveLayout(before);
 }
 
+// two cardio blocks that differ only in the level are two blocks
+{
+  const before = store.getLayout();
+  const g = store.newLayout('Level gym');
+  g.machines.push({ id: 'tm', num: 4, label: 'Treadmill', cardio: true, x: 0, y: 0, w: 4, h: 3, settingsFields: [] });
+  store.saveLayout(g);
+  store.clearActive();
+  const p = plantext.planFromText('#4 Treadmill 20min L5\n#4 Treadmill 20min L8');
+  store.savePlan(p);
+  assert.deepEqual(p.items.map((i) => i.target.level), [5, 8], 'setup: the text keeps both levels');
+  startWorkoutFrom({ planId: p.id, entries: p.items });
+  assert.equal(store.getActive().plan.length, 2, 'targets that differ only in level stay two blocks');
+  store.clearActive();
+  store.saveLayout(before);
+}
+
 // --- twins: an overview row opens exactly ITS block; a bind never re-deals ---
 {
   const before = store.getLayout();

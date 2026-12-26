@@ -104,7 +104,7 @@ function planSeedFrom(workout, layout) {
 // One (machine, exercise, grip) triple — the identity of a slot or plan item.
 const sameSlot = (a, b) => a.machineId === b.machineId
   && (a.exercise ?? null) === (b.exercise ?? null) && (a.grip ?? null) === (b.grip ?? null);
-const sameTarget = (a, b) => ['sets', 'reps', 'weight', 'distance', 'seconds']
+const sameTarget = (a, b) => ['sets', 'reps', 'weight', 'distance', 'seconds', 'level']
   .every((k) => (a.target?.[k] ?? null) === (b.target?.[k] ?? null));
 // `b` counts everything `a` counts and more: a missing exercise or grip on
 // `b` is a wildcard. A broader slot next to a narrower sibling would count
