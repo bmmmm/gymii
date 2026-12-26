@@ -4,7 +4,7 @@
 // slot progress, and a builder + start-screen render smoke.
 // Run with: node test/plan.test.mjs
 import './helpers/localstorage.mjs'; // FIRST: installs the stub
-import { stubEl, stubRoot } from './helpers/dom.mjs';
+import { stubRoot } from './helpers/dom.mjs';
 import { strict as assert } from 'node:assert';
 
 const store = await import(new URL('../app/js/store.js', import.meta.url).href);
