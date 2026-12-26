@@ -154,3 +154,11 @@ test('plan builder: a new cardio line takes the last logged level', async ({ pag
   await page.locator('#view-chips .chip[data-view="text"]').click();
   await expect(page.locator('#plan-text')).toHaveValue(/Rowing machine.*\bL5\b/);
 });
+
+test('train: plan rows keep their own look, not History\'s Workouts card', async ({ page }) => {
+  await page.goto('/#train');
+  await page.locator('#hub-plans').click();
+  const row = page.locator('#plan-list .recent-row').first();
+  await expect(row).toHaveCSS('padding-top', '10px');
+  await expect(row).toHaveCSS('border-bottom-width', '1px');
+});
